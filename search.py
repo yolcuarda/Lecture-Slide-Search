@@ -11,6 +11,14 @@ TOP_K = 5
 # shortcut: eşik 43 cevaplı ve 22 cevapsız soruyla (calibrate.py) seçildi; sonuçları gizlemez,
 # yalnızca uyarır. PDF'ler veya model değişirse calibrate.py ile yeniden ayarla.
 LOW_CONFIDENCE = 0.82
+# Skoru bunun altındaki sonuçlar kullanıcıya gösterilmez (evaluate.py ve calibrate.py etkilenmez, ham sonucu kullanır).
+# shortcut: calibrate.py/ölçüm: 0.80'de 30 doğru sonuçtan 1'i kayboldu, cevapsız soruların %36'sında liste boşaldı.
+# İngilizce sorular daha düşük skor aldığı için bunlardan bazı doğru sonuçlar da gizlenebilir.
+MIN_SCORE = 0.80
+
+
+def visible(results: list[tuple[float, dict]]) -> list[tuple[float, dict]]:
+    return [r for r in results if r[0] >= MIN_SCORE]
 
 
 def is_low_confidence(results: list[tuple[float, dict]]) -> bool:
@@ -59,6 +67,11 @@ def describe(rank: int, score: float, c: dict, score_word: str = "skor", page_wo
 
 
 def show(results: list[tuple[float, dict]]) -> None:
+    if results and not visible(results):
+        print(f"\nSlaytlarda ilgili bir sonuç bulunamadı (en iyi skor {results[0][0]:.3f}, "
+              f"gösterim eşiği {MIN_SCORE}).")
+        return
+    results = visible(results)
     if is_low_confidence(results):
         print(f"\nUyarı: en iyi skor {results[0][0]:.3f} < {LOW_CONFIDENCE}; "
               "bu sorunun cevabı slaytlarda olmayabilir. Sonuçlar yine de aşağıda.")

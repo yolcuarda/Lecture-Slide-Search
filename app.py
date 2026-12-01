@@ -7,7 +7,7 @@ import gradio as gr
 import pymupdf
 
 from build_index import FOOTER, INDEX_PATH, MODEL_NAME, PDF_DIR, add_pdf, remove_pdf
-from search import LOW_CONFIDENCE, describe, is_low_confidence, load, search
+from search import LOW_CONFIDENCE, MIN_SCORE, describe, is_low_confidence, load, search, visible
 
 DPI = 110
 
@@ -47,6 +47,8 @@ TEXTS = {
         "close": "Kapat",
         "low_confidence": "⚠️ **Bu sorunun cevabı slaytlarda olmayabilir.** En iyi sonucun skoru {:.3f}, "
                           "uyarı eşiği {:.2f}. Sonuçlar yine de aşağıda; kontrol et.",
+        "no_results": "🚫 **Slaytlarda ilgili bir sonuç bulunamadı.** En iyi skor {:.3f}, "
+                      "gösterim eşiği {:.2f}; bunun altındaki sonuçlar gizlenir.",
     },
     "en": {
         "score": "score", "page": "page", "question": "Question", "placeholder": "E.g. What is a semaphore?",
@@ -65,6 +67,8 @@ TEXTS = {
         "close": "Close",
         "low_confidence": "⚠️ **The answer may not be in the slides.** The best result scored {:.3f}, "
                           "below the warning threshold of {:.2f}. Results are shown below anyway; please check.",
+        "no_results": "🚫 **No relevant result found in the slides.** The best score was {:.3f}, "
+                      "below the display threshold of {:.2f}; results under it are hidden.",
     },
 }
 
@@ -144,7 +148,7 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
             name, moved.name if moved else "")
         # ekrandaki sonuçlar kaldırılan PDF'e işaret edebilir, temizlenir
         return (version + 1, library_update(lang), message,
-                gr.Radio(choices=[], value=None), [], "", gr.update(value=None), "")
+                gr.Radio(choices=[], value=None), [], "", gr.update(value=None), "", None)
 
     def upload(files: list[str] | None, version: int, lang: str):
         if not files:
@@ -165,25 +169,34 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
         embeddings, chunks = library["data"]
         if not query.strip() or not chunks:
             gr.Warning(TEXTS[lang]["add_first" if not chunks else "ask_first"])
-            return gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip()  # eski sonuçlar ekranda kalır
-        found = search(query.strip(), model, embeddings, chunks)
-        return result_list(found, 0, lang), found, *open_result(0, found, lang), notice(found, lang)
+            return gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip()  # eski sonuçlar kalır
+        results = search(query.strip(), model, embeddings, chunks)
+        found = visible(results)
+        miss = None if found else results[0][0]  # hiç sonuç kalmadıysa en iyi ham skor
+        return (result_list(found, 0, lang), found, *open_result(0, found, lang),
+                notice(found, lang, miss), miss)
 
-    def notice(found: list, lang: str) -> str:
+    def notice(found: list, lang: str, miss: float | None) -> str:
+        if miss is not None:
+            return TEXTS[lang]["no_results"].format(miss, MIN_SCORE)
         if not is_low_confidence(found):
             return ""
         return TEXTS[lang]["low_confidence"].format(found[0][0], LOW_CONFIDENCE)
 
     def result_list(found: list, selected: int, lang: str):
         t = TEXTS[lang]
+        if not found:
+            return gr.Radio(choices=[], value=None, label=t["results"])
         choices = [(describe(i + 1, score, c, t["score"], t["page"]), i) for i, (score, c) in enumerate(found)]
         return gr.Radio(choices=choices, value=selected, label=t["results"])
 
     def open_result(i: int, found: list, lang: str):
+        if not found:
+            return "", None
         chunk = found[i][1]
         return read_text(chunk, pdf_dir, lang), render_pages(chunk, pdf_dir, lang)
 
-    def change_language(lang: str, found: list, selected: int | None):
+    def change_language(lang: str, found: list, selected: int | None, miss: float | None):
         t = TEXTS[lang]
         if found:  # ekrandaki sonuçlar da yeni dile geçer, seçim korunur
             result_update = result_list(found, selected, lang)
@@ -196,11 +209,12 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                 gr.update(label=t["files"]), gr.update(value=t["add_button"]), "",
                 gr.update(label=t["question"], placeholder=t["placeholder"]), gr.update(value=t["search"]),
                 result_update, gr.update(label=t["page_text"]), text_update, pages_update,
-                gr.update(value=t["close"]), notice(found, lang))
+                gr.update(value=t["close"]), notice(found, lang, miss))
 
     t = TEXTS["tr"]  # açılış dili
     with gr.Blocks(title="ders-rag", analytics_enabled=False) as ui:
         found = gr.State([])  # her kullanıcının kendi son sonuçları: (skor, parça)
+        miss = gr.State(None)  # son aramada eşik altında kalan en iyi skor; sonuç gösterildiyse None
         language = gr.Radio([("TR", "tr"), ("EN", "en")], value="tr", show_label=False,
                             container=False, elem_id="language")
         version = gr.State(0)  # kütüphane değişince PDF listesi yeniden çizilir
@@ -221,7 +235,8 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                         delete = gr.Button("✕", size="sm", scale=0, min_width=48, key=f"delete-{name}")
                     # ekleme ile aynı kuyruk: kütüphaneyi aynı anda iki işlem değiştiremez
                     delete.click(partial(remove, name), [version, language],
-                                 [version, library_button, library_status, results, found, text, pages, warning],
+                                 [version, library_button, library_status, results, found, text, pages,
+                                  warning, miss],
                                  concurrency_id="library", key=f"remove-{name}")
 
         library_button.click(lambda: gr.update(visible=True), None, overlay)
@@ -248,10 +263,10 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                 pages = gr.Gallery(label=t["page_image"], columns=1, height=800, object_fit="contain")
 
         gr.on([button.click, query.submit], run_search, [query, language],
-              [results, found, text, pages, warning])
+              [results, found, text, pages, warning, miss])
         # .input yalnızca kullanıcı tıklayınca tetiklenir; arama sonrası çift çizim olmaz
         results.input(open_result, [results, found, language], [text, pages])
-        language.input(change_language, [language, found, results],
+        language.input(change_language, [language, found, results, miss],
                        [library_button, library_status, add_section, files, add_button, status, query, button,
                         results, text_section, text, pages, close_button, warning])
     return ui
