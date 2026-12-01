@@ -64,7 +64,7 @@ Soru vermeden çalıştırırsan art arda soru sorabilirsin.
 
 ## Nasıl çalışıyor
 
-1. **Metin:** PyMuPDF her sayfanın metnini çıkarır.
+1. **Metin:** PyMuPDF her sayfanın metnini çıkarır. Aramaya girmeden önce tekrar eden alt yazılar ve slayt işaretleri ("Slayt 34", "Introduction: 1-31" gibi) silinir, sembol fontlarının madde işaretleri atılır (ekranda ise madde işaretleri gösterilir).
 2. **Chunking:** Her sayfa bir parçadır. 50 kelimeden kısa sayfalar komşu sayfayla birleşir. Modelin 512 token sınırını aşan parçalar bölünür.
 3. **Embedding:** `intfloat/multilingual-e5-base` her parçayı 768 boyutlu bir vektöre çevirir (`passage: ` ön ekiyle; soruda `query: `). Sonuçlar `torch.save` ile `index.pt` dosyasına yazılır.
 4. **Arama:** Vektörler normalize olduğu için dot product, cosine similarity'ye eşittir. Skorlar sıralanır, ilk 5 sonuç gösterilir. Bölünmüş bir sayfa listede bir kez yer alır.
@@ -83,9 +83,11 @@ Model çok dillidir: Türkçe dışındaki kaynaklar ve farklı dilde sorular da
 
 | Grup | Soru | Hit@1 | Hit@5 | MRR |
 |---|---|---|---|---|
-| temel | 24 | 0.58 | 0.83 | 0.71 |
-| zor | 19 | 0.42 | 0.53 | 0.48 |
-| hepsi | 43 | 0.51 | 0.70 | 0.61 |
+| temel | 24 | 0.71 | 0.88 | 0.79 |
+| zor | 19 | 0.47 | 0.53 | 0.51 |
+| hepsi | 43 | 0.60 | 0.72 | 0.67 |
+
+Metin temizliğinden (sembol kodları ve slayt işaretleri) önceki değerler: temel 0.58 / 0.83 / 0.71, zor 0.42 / 0.53 / 0.48. Temizlik 10 sorunun sırasını iyileştirdi, 6'sının kötüleştirdi, 27'sini değiştirmedi; fark küçük ve set küçük olduğu için kesin bir kazanç sayma.
 
 - Kendi sorularını `eval_own.txt` dosyasına `Soru | PDF adı: sayfalar` biçiminde ekleyebilirsin (biçim dosyanın başında anlatılır). `evaluate.py` bunları da çalıştırır ve sonucunu ayrıca yazar.
 - **Hit@1 / Hit@5:** Doğru sayfayı içeren bir sonucun 1. sırada / ilk 5'te olduğu soruların oranı. **MRR:** İlk doğru sonucun sıra numarasının tersinin ortalaması.
@@ -103,7 +105,7 @@ Get-ChildItem test_*.py | ForEach-Object { .\.venv\Scripts\python.exe $_.Name }
 ## Bilinen sınırlamalar
 
 - OCR yok: taranmış veya görsel olarak duran yazılar aranmaz.
-- Skor bir doğruluk yüzdesi değildir. Arayüz ve komut satırı iki eşik uygular (`search.py`): skoru **0.80'in altındaki sonuçlar gizlenir** (hiçbiri kalmazsa "ilgili sonuç bulunamadı" yazar), birinci sonuç **0.82'nin altındaysa** "cevap slaytlarda olmayabilir" uyarısı çıkar. Bu yüzden 5'ten az sonuç görebilirsin. Eşikler 43 cevaplı ve 22 cevapsız soruyla (`calibrate.py`, `eval_none.txt`) seçildi: 0.80'de cevabı olan 30 doğru sonuçtan 1'i gizlendi, cevabı olmayan soruların %36'sında liste boşaldı. 0.82'de doğru sonuçların %9'u ek olarak uyarı alır. İngilizce sorular genelde daha düşük skor alır, bu yüzden bazı doğru sonuçları gizlenebilir. `evaluate.py` ve `calibrate.py` bu kesimden etkilenmez, ham sonucu kullanır. Kütüphane veya model değişirse eşikleri `calibrate.py` ile yeniden kontrol et.
+- Skor bir doğruluk yüzdesi değildir. Arayüz ve komut satırı iki eşik uygular (`search.py`): skoru **0.80'in altındaki sonuçlar gizlenir** (hiçbiri kalmazsa "ilgili sonuç bulunamadı" yazar), birinci sonuç **0.82'nin altındaysa** "cevap slaytlarda olmayabilir" uyarısı çıkar. Bu yüzden 5'ten az sonuç görebilirsin. Eşikler 43 cevaplı ve 22 cevapsız soruyla (`calibrate.py`, `eval_none.txt`) seçildi: 0.80'de cevabı olan 31 doğru sonuçtan 1'i gizlendi, cevabı olmayan soruların %32'sinde liste boşaldı. 0.82'de cevabı olan soruların yaklaşık %7'si uyarı alır, cevabı olmayanların yaklaşık %91'i uyarı alır. İngilizce sorular genelde daha düşük skor alır, bu yüzden bazı doğru sonuçları gizlenebilir. `evaluate.py` ve `calibrate.py` bu kesimden etkilenmez, ham sonucu kullanır. Kütüphane veya model değişirse eşikleri `calibrate.py` ile yeniden kontrol et.
 - Kelimeler boşluklardan sayıldığı için Çince ve Japonca gibi dillerde parçalama düzgün çalışmaz.
 - Alt yazı temizliği ve sembol çevirileri geliştirmede kullanılan slaytlara özeldir.
 - Formül, tablo ve şekil içeren sayfalarda metin dağınık olabilir; sayfa görüntüsüne bak.

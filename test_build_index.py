@@ -69,6 +69,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert remove("b.pdf", e2, c2)[:2] == (None, []) and not index.exists()  # son PDF
 
 
+noisy = "Bölüm 03 – Taşıma Katmanı \nSlayt – 69  \n \n\nAçık  sonuç Slayt 49 Introduction: 1-31  son"
+assert clean_text(noisy) == "Açık ⇒ sonuç son"  # madde ve slayt işareti gider, ⇒ kalır, bilinmeyen kod silinir
+assert clean_text("Slaytlar 5 saniye sürer") == "Slaytlar 5 saniye sürer"  # kelime içi "Slayt" bozulmaz
+
 footer = """1.28
 Silberschatz, Galvin and Gagne ©2009
 Operating System Concepts with Java – 8th Edition

@@ -6,7 +6,7 @@ from pathlib import Path
 import gradio as gr
 import pymupdf
 
-from build_index import FOOTER, INDEX_PATH, MODEL_NAME, PDF_DIR, add_pdf, remove_pdf
+from build_index import BULLETS, FOOTER, INDEX_PATH, MODEL_NAME, PDF_DIR, SYMBOLS, add_pdf, remove_pdf
 from search import LOW_CONFIDENCE, MIN_SCORE, describe, is_low_confidence, load, search, visible
 
 DPI = 110
@@ -71,12 +71,6 @@ TEXTS = {
                       "below the display threshold of {:.2f}; results under it are hidden.",
     },
 }
-
-# Sembol fontları (Wingdings, Webdings, Symbol) metne özel kod olarak çıkıyor; bu slaytlardaki karşılıkları
-BULLETS = {0xF06E: "•", 0xF0B7: "•", 0xF076: "•", 0xF097: "•", 0xF06C: "◦", 0xF034: "▸"}
-SYMBOLS = {0xF05B: "→", 0xF0AE: "→", 0xF0DE: "⇒", 0xF0BA: "≡", 0xF0B9: "≠", 0xF0A3: "≤", 0xF061: "α",
-           0xF074: "τ", 0xF03D: "=", 0xF02B: "+", 0xF02D: "−", 0xF028: "(", 0xF029: ")", 0xF04A: "☺"}
-
 
 def format_page_text(raw: str) -> str:
     """Yalnızca ekran için: satırları korur, tek kalan madde işaretini alttaki satırla birleştirir."""

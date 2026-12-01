@@ -21,8 +21,21 @@ FOOTER = re.compile(
 )
 
 
+# Sembol fontları (Wingdings, Webdings, Symbol) metne özel kod olarak çıkıyor; bu slaytlardaki karşılıkları
+BULLETS = {0xF06E: "•", 0xF0B7: "•", 0xF076: "•", 0xF097: "•", 0xF06C: "◦", 0xF034: "▸"}
+SYMBOLS = {0xF05B: "→", 0xF0AE: "→", 0xF0DE: "⇒", 0xF0BA: "≡", 0xF0B9: "≠", 0xF0A3: "≤", 0xF061: "α",
+           0xF074: "τ", 0xF03D: "=", 0xF02B: "+", 0xF02D: "−", 0xF028: "(", 0xF029: ")", 0xF04A: "☺"}
+# Arama için maddeler silinir, matematik sembolleri kalır; ekranda (app.py) maddeler gösterilir
+EMBED_SYMBOLS = {**dict.fromkeys(BULLETS), **SYMBOLS}
+PRIVATE_USE = re.compile("[-]")  # çevrilmeyen kalan sembol kodları
+# Her sayfada tekrar eden ve anlam taşımayan slayt işaretleri (Ağlar notları)
+NOISE = re.compile(r"Bölüm\s+\d+\s*–\s*Taşıma Katmanı|\bSlayt\s*(?:–\s*)?\d+\b|Introduction:\s*1-\d+")
+
+
 def clean_text(raw: str) -> str:
-    return " ".join(FOOTER.sub("", raw).split())
+    """Arama için metin: alt yazı, slayt işaretleri ve sembol kodları temizlenir, boşluklar tek olur."""
+    text = NOISE.sub("", FOOTER.sub("", raw)).translate(EMBED_SYMBOLS)
+    return " ".join(PRIVATE_USE.sub("", text).split())
 
 
 def read_pages(pdf_path: Path) -> list[str]:
