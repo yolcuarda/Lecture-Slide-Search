@@ -4,7 +4,7 @@ from pathlib import Path
 import pymupdf
 import torch
 
-from build_index import add_pdf, chunk_pages, clean_text, split_long
+from build_index import add_pdf, chunk_pages, clean_text, remove_pdf, split_long
 
 
 class FakeModel:  # gerçek modeli yüklemeden ekleme akışını dener
@@ -51,6 +51,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert add(make_pdf(tmp / "in" / "empty.pdf", ""), e, c)[2][0] == "no_text"
     assert sorted(p.name for p in library.iterdir()) == ["a.pdf", "b.pdf"]  # reddedilen kopyalanmaz
     assert len(torch.load(index, weights_only=True)["chunks"]) == 2
+
+    def remove(name, embeddings, chunks):
+        return remove_pdf(name, embeddings, chunks, "fake", library, index)
+
+    e = torch.tensor([[1.0] * 4, [2.0] * 4])  # hangi vektörün kaldığını ayırt eder
+    assert remove("yok.pdf", e, c)[1] == c
+    e2, c2, moved = remove("a.pdf", e, c)
+    assert [x["pdf"] for x in c2] == ["b.pdf"] and e2.tolist() == [[2.0] * 4]  # vektör ve metin eşleşir
+    assert moved == library / "removed" / "a.pdf" and moved.read_bytes() == original
+    assert not (library / "a.pdf").exists()
+    assert len(torch.load(index, weights_only=True)["chunks"]) == 1
+
+    e3, c3, _ = add(moved, e2, c2)  # geri eklenebilir
+    assert [x["pdf"] for x in c3] == ["b.pdf", "a.pdf"]
+    assert remove("a.pdf", e3, c3)[2].name == "a (2).pdf"  # eski kopyanın üzerine yazılmaz
+    assert remove("b.pdf", e2, c2)[:2] == (None, []) and not index.exists()  # son PDF
 
 
 footer = """1.28

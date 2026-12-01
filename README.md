@@ -36,6 +36,7 @@ Tarayıcıda `http://127.0.0.1:7860` adresini aç.
 
 - **PDF yükleme:** "PDF ekle" bölümünden bir veya birkaç dosya seç, "Ekle ve indeksle" butonuna bas. Yalnızca yeni dosya embed edilir. Dosya `pdfs/` klasörüne, parçaları `index.pt` dosyasına yazılır. Hiç PDF ve index yokken de uygulama açılır.
 - Zaten ekli, aynı adlı ama farklı içerikli, bozuk veya metni çıkmayan dosyalar eklenmez; nedeni ekranda yazar. Dosya başına sınır 100 MB.
+- **PDF kaldırma:** "Aranan PDF'ler" başlığını aç ve dosyanın yanındaki ✕ butonuna bas (onay sorulmaz). Parçaları index'ten çıkar; dosya silinmez, `pdfs/removed/` klasörüne taşınır. Geri almak için o dosyayı tekrar yükle.
 - **Dil seçeneği:** Sağ üstteki TR/EN yalnızca arayüz yazılarını değiştirir, aramayı etkilemez. Sayfa yenilenince Türkçeye döner. Dosya yükleme kutusunun kendi yazıları Gradio'dan gelir ve bu seçeneğe bağlı değildir.
 - **Sonuçlar:** Bir sonuca tıklayınca sayfa görüntüsü değişir. "Sayfa metni" bölümü açılınca metin okunabilir ve kopyalanabilir.
 
@@ -49,7 +50,7 @@ PDF'leri `pdfs/` klasörüne koy (alt klasörler taranmaz):
 
 Bu komut index'i klasördeki bütün PDF'lerden yeniden oluşturur.
 
-**PDF silme:** Arayüzde silme yok. Dosyayı `pdfs/` klasöründen sil ve `build_index.py`'yi yeniden çalıştır. Son PDF'i siliyorsan `index.pt` dosyasını da sil. Ardından açık olan uygulamayı yeniden başlat.
+`pdfs/removed/` içindeki dosyalar taranmaz. Bu komutu uygulama açıkken çalıştırdıysan uygulamayı yeniden başlat.
 
 ### Komut satırından arama
 
@@ -78,15 +79,18 @@ Model çok dillidir: Türkçe dışındaki kaynaklar ve farklı dilde sorular da
 .\.venv\Scripts\python.exe evaluate.py
 ```
 
-`eval_set.json` içindeki 24 soruyla, 11 PDF'lik kütüphanede alınan sonuç:
+`eval_set.json` içindeki 43 soruyla, 11 PDF'lik kütüphanede alınan sonuç. Sorular iki gruptur: `temel` (slayt terimlerine yakın) ve `zor` (slayt terimlerini kullanmayan, İngilizce veya birkaç sayfaya yayılan sorular).
 
-| Hit@1 | Hit@5 | MRR |
-|---|---|---|
-| 0.58 | 0.83 | 0.71 |
+| Grup | Soru | Hit@1 | Hit@5 | MRR |
+|---|---|---|---|---|
+| temel | 24 | 0.58 | 0.83 | 0.71 |
+| zor | 19 | 0.42 | 0.53 | 0.48 |
+| hepsi | 43 | 0.51 | 0.70 | 0.61 |
 
+- Kendi sorularını `eval_own.txt` dosyasına `Soru | PDF adı: sayfalar` biçiminde ekleyebilirsin (biçim dosyanın başında anlatılır). `evaluate.py` bunları da çalıştırır ve sonucunu ayrıca yazar.
 - **Hit@1 / Hit@5:** Doğru sayfayı içeren bir sonucun 1. sırada / ilk 5'te olduğu soruların oranı. **MRR:** İlk doğru sonucun sıra numarasının tersinin ortalaması.
 - Test seti belirli ders PDF'lerine göre yazıldı ve bu PDF'ler repoda yok. Kendi slaytların için soruları ve sayfa numaralarını değiştirmelisin.
-- Sayılar muhtemelen iyimser: set küçük, soruların çoğu slaytlar okunduktan sonra yazıldı ve çok sayfalı parçalar daha kolay isabet alır.
+- Sorular slaytlar okunduktan sonra yazıldı. Set küçük (1 soru ≈ 2–4 puan) ve çok sayfalı parçalar daha kolay isabet alır. `zor` grubundaki bazı sorular belirsiz olabilir; soruları sonuca bakarak değiştirmedim.
 
 ## Testler
 
@@ -99,7 +103,7 @@ Get-ChildItem test_*.py | ForEach-Object { .\.venv\Scripts\python.exe $_.Name }
 ## Bilinen sınırlamalar
 
 - OCR yok: taranmış veya görsel olarak duran yazılar aranmaz.
-- Skor bir doğruluk yüzdesi değildir. Konu dışı sorular da yüksek skor alabilir ve ilgili sayfa olmasa bile sonuç döner.
+- Skor bir doğruluk yüzdesi değildir. Cevap slaytlarda olmasa bile her zaman 5 sonuç döner. Birinci sonucun skoru 0.82'nin altındaysa arayüz ve komut satırı "cevap slaytlarda olmayabilir" uyarısı verir, ama sonuçları gizlemez. Eşik 43 cevaplı ve 22 cevapsız soruyla (`calibrate.py`, `eval_none.txt`) seçildi: cevabı olan soruların yaklaşık %91'i uyarısız geçer, cevabı olmayanların yaklaşık %86'sı uyarı alır. İngilizce sorular genelde daha düşük skor alır ve yanlışlıkla uyarı alabilir. Kütüphane veya model değişirse eşiği `calibrate.py` ile yeniden kontrol et.
 - Kelimeler boşluklardan sayıldığı için Çince ve Japonca gibi dillerde parçalama düzgün çalışmaz.
 - Alt yazı temizliği ve sembol çevirileri geliştirmede kullanılan slaytlara özeldir.
 - Formül, tablo ve şekil içeren sayfalarda metin dağınık olabilir; sayfa görüntüsüne bak.

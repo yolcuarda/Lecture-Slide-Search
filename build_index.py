@@ -119,6 +119,32 @@ def add_pdf(src: Path, model, model_name: str, embeddings, chunks: list[dict],
     return new_embeddings, all_chunks, ("added", len(new_chunks))
 
 
+def remove_pdf(name: str, embeddings, chunks: list[dict], model_name: str,
+               pdf_dir: Path = PDF_DIR, index_path: Path = INDEX_PATH):
+    """PDF'i index'ten çıkarır; dosyayı silmez, pdfs/removed/ altına taşır. (embeddings, chunks, yeni yol)."""
+    keep = [i for i, c in enumerate(chunks) if c["pdf"] != name]
+    if len(keep) == len(chunks):
+        return embeddings, chunks, None
+
+    new_chunks = [chunks[i] for i in keep]
+    new_embeddings = embeddings[keep] if keep else None
+    # önce index: taşıma başarısız olursa dosya yerinde kalır ve tekrar eklenebilir
+    if keep:
+        save_index(new_chunks, new_embeddings, model_name, index_path)
+    else:
+        index_path.unlink(missing_ok=True)
+
+    source, target = pdf_dir / name, None
+    if source.exists():
+        removed = pdf_dir / "removed"  # alt klasör olduğu için build_index.py taramaz
+        removed.mkdir(exist_ok=True)
+        target, n = removed / name, 2
+        while target.exists():  # daha önce kaldırılan dosyanın üzerine yazma
+            target, n = removed / f"{source.stem} ({n}){source.suffix}", n + 1
+        source.rename(target)
+    return new_embeddings, new_chunks, target
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     pdf_paths = sorted(PDF_DIR.glob("*.pdf"))

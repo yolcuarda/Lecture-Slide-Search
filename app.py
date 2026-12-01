@@ -1,13 +1,32 @@
 """Gradio arayüzü: python app.py -> http://127.0.0.1:7860"""
+import html
+from functools import partial
 from pathlib import Path
 
 import gradio as gr
 import pymupdf
 
-from build_index import FOOTER, INDEX_PATH, MODEL_NAME, PDF_DIR, add_pdf
-from search import describe, load, search
+from build_index import FOOTER, INDEX_PATH, MODEL_NAME, PDF_DIR, add_pdf, remove_pdf
+from search import LOW_CONFIDENCE, describe, is_low_confidence, load, search
 
 DPI = 110
+
+CSS = """
+#language .wrap { justify-content: flex-end; }  /* dil seçeneği sağ üstte */
+#library-overlay { position: fixed; inset: 0; z-index: 1000; padding: 24px;
+  background: rgba(0, 0, 0, .65); align-items: center; justify-content: center; }
+#library-dialog { flex-grow: 0 !important; height: fit-content; width: min(640px, 100%);
+  max-height: 80vh; overflow-y: auto; flex-wrap: nowrap; padding: 16px; border-radius: 12px;
+  background: var(--body-background-fill); border: 1px solid var(--border-color-primary); }
+#library-dialog > * { flex-shrink: 0; }
+#library-close { align-self: flex-end; width: auto; }
+"""
+# pencere Esc tuşuyla da kapansın
+HEAD = """<script>
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") document.querySelector("#library-close")?.click();
+});
+</script>"""
 
 # yalnızca arayüz metinleri; arama dilden bağımsız (model çok dilli)
 TEXTS = {
@@ -22,6 +41,12 @@ TEXTS = {
         "name_conflict": "aynı adlı farklı bir dosya var, adını değiştirip tekrar ekle.",
         "unreadable": "okunamadı ({}).",
         "no_text": "metin bulunamadı (taranmış/görsel PDF olabilir, OCR yok).",
+        "removed": "{} kaldırıldı. Dosya silinmedi: pdfs/removed/{}",
+        "removed_no_file": "{} aramadan çıkarıldı (dosya pdfs/ klasöründe yoktu).{}",
+        "remove_failed": "{} kaldırılırken hata oluştu ({}). Dosya başka bir programda açık olabilir.",
+        "close": "Kapat",
+        "low_confidence": "⚠️ **Bu sorunun cevabı slaytlarda olmayabilir.** En iyi sonucun skoru {:.3f}, "
+                          "uyarı eşiği {:.2f}. Sonuçlar yine de aşağıda; kontrol et.",
     },
     "en": {
         "score": "score", "page": "page", "question": "Question", "placeholder": "E.g. What is a semaphore?",
@@ -34,6 +59,12 @@ TEXTS = {
         "name_conflict": "a different file with the same name exists; rename it and try again.",
         "unreadable": "could not be read ({}).",
         "no_text": "no text found (it may be a scanned PDF; there is no OCR).",
+        "removed": "{} removed. The file was not deleted: pdfs/removed/{}",
+        "removed_no_file": "{} removed from search (the file was not in pdfs/).{}",
+        "remove_failed": "Error while removing {} ({}). The file may be open in another program.",
+        "close": "Close",
+        "low_confidence": "⚠️ **The answer may not be in the slides.** The best result scored {:.3f}, "
+                          "below the warning threshold of {:.2f}. Results are shown below anyway; please check.",
     },
 }
 
@@ -85,11 +116,12 @@ def read_text(chunk: dict, pdf_dir=PDF_DIR, lang: str = "tr") -> str:
                            for n in page_numbers(chunk))
 
 
-def library_summary(chunks: list[dict], lang: str = "tr") -> str:
-    names = sorted({c["pdf"] for c in chunks})
-    if not names:
-        return TEXTS[lang]["empty"]
-    return f"**{TEXTS[lang]['library']} ({len(names)}):** " + " · ".join(names)
+def pdf_names(chunks: list[dict]) -> list[str]:
+    return sorted({c["pdf"] for c in chunks})
+
+
+def library_label(chunks: list[dict], lang: str = "tr") -> str:
+    return f"{TEXTS[lang]['library']} ({len(pdf_names(chunks))})"
 
 
 def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
@@ -97,10 +129,27 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
     # ikisi birlikte tek atamayla değişir; arama yarım güncellenmiş veri görmez
     library = {"data": (embeddings, chunks)}
 
-    def upload(files: list[str] | None, lang: str):
+    def library_update(lang: str):
+        return gr.update(value=library_label(library["data"][1], lang))
+
+    def remove(name: str, version: int, lang: str):
+        current, current_chunks = library["data"]
+        try:
+            current, current_chunks, moved = remove_pdf(name, current, current_chunks, model_name,
+                                                        pdf_dir, index_path)
+        except OSError as error:  # dosya başka programda açık vb.
+            raise gr.Error(TEXTS[lang]["remove_failed"].format(name, type(error).__name__))
+        library["data"] = (current, current_chunks)
+        message = TEXTS[lang]["removed" if moved else "removed_no_file"].format(
+            name, moved.name if moved else "")
+        # ekrandaki sonuçlar kaldırılan PDF'e işaret edebilir, temizlenir
+        return (version + 1, library_update(lang), message,
+                gr.Radio(choices=[], value=None), [], "", gr.update(value=None), "")
+
+    def upload(files: list[str] | None, version: int, lang: str):
         if not files:
             gr.Warning(TEXTS[lang]["pick_first"])
-            return gr.skip(), gr.skip(), gr.skip()
+            return gr.skip(), gr.skip(), gr.skip(), gr.skip()
         messages = []
         for file in files:
             current, current_chunks = library["data"]
@@ -110,15 +159,20 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                 current = current.to(model.device)
             library["data"] = (current, current_chunks)
             messages.append(f"- {Path(file).name}: {TEXTS[lang][state].format(detail)}")
-        return "\n".join(messages), library_summary(library["data"][1], lang), None
+        return "\n".join(messages), version + 1, library_update(lang), None
 
     def run_search(query: str, lang: str):
         embeddings, chunks = library["data"]
         if not query.strip() or not chunks:
             gr.Warning(TEXTS[lang]["add_first" if not chunks else "ask_first"])
-            return gr.skip(), gr.skip(), gr.skip(), gr.skip()  # eski sonuçlar ekranda kalır
+            return gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip()  # eski sonuçlar ekranda kalır
         found = search(query.strip(), model, embeddings, chunks)
-        return result_list(found, 0, lang), found, *open_result(0, found, lang)
+        return result_list(found, 0, lang), found, *open_result(0, found, lang), notice(found, lang)
+
+    def notice(found: list, lang: str) -> str:
+        if not is_low_confidence(found):
+            return ""
+        return TEXTS[lang]["low_confidence"].format(found[0][0], LOW_CONFIDENCE)
 
     def result_list(found: list, selected: int, lang: str):
         t = TEXTS[lang]
@@ -138,46 +192,72 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
         else:
             result_update, text_update = gr.update(label=t["results"]), gr.skip()
             pages_update = gr.update(label=t["page_image"])
-        return (library_summary(library["data"][1], lang), gr.update(label=t["add_pdf"]),
+        return (library_update(lang), "", gr.update(label=t["add_pdf"]),
                 gr.update(label=t["files"]), gr.update(value=t["add_button"]), "",
                 gr.update(label=t["question"], placeholder=t["placeholder"]), gr.update(value=t["search"]),
-                result_update, gr.update(label=t["page_text"]), text_update, pages_update)
+                result_update, gr.update(label=t["page_text"]), text_update, pages_update,
+                gr.update(value=t["close"]), notice(found, lang))
 
     t = TEXTS["tr"]  # açılış dili
     with gr.Blocks(title="ders-rag", analytics_enabled=False) as ui:
         found = gr.State([])  # her kullanıcının kendi son sonuçları: (skor, parça)
         language = gr.Radio([("TR", "tr"), ("EN", "en")], value="tr", show_label=False,
                             container=False, elem_id="language")
-        # sayfa yenilenince güncel liste
-        summary = gr.Markdown(lambda: library_summary(library["data"][1]))
+        version = gr.State(0)  # kütüphane değişince PDF listesi yeniden çizilir
+        library_button = gr.Button(library_label(chunks))
+        # sayfanın önünde açılan pencere; konumu CSS veriyor
+        with gr.Column(visible=False, elem_id="library-overlay") as overlay, gr.Column(elem_id="library-dialog"):
+            close_button = gr.Button(t["close"], size="sm", elem_id="library-close")
+            library_status = gr.Markdown()
+
+            @gr.render(inputs=[version, language])
+            def show_library(_version: int, lang: str):
+                names = pdf_names(library["data"][1])
+                if not names:
+                    gr.Markdown(TEXTS[lang]["empty"])
+                for name in names:
+                    with gr.Row(equal_height=True, key=f"row-{name}"):
+                        gr.HTML(html.escape(name), key=f"name-{name}")  # dosya adı HTML olarak yorumlanmaz
+                        delete = gr.Button("✕", size="sm", scale=0, min_width=48, key=f"delete-{name}")
+                    # ekleme ile aynı kuyruk: kütüphaneyi aynı anda iki işlem değiştiremez
+                    delete.click(partial(remove, name), [version, language],
+                                 [version, library_button, library_status, results, found, text, pages, warning],
+                                 concurrency_id="library", key=f"remove-{name}")
+
+        library_button.click(lambda: gr.update(visible=True), None, overlay)
+        close_button.click(lambda: (gr.update(visible=False), ""), None, [overlay, library_status])
+
         with gr.Accordion(t["add_pdf"], open=not chunks) as add_section:
             files = gr.File(label=t["files"], file_count="multiple", file_types=[".pdf"], type="filepath")
             add_button = gr.Button(t["add_button"])
             status = gr.Markdown()
-        # shortcut: tüm kullanıcılar tek kütüphaneyi paylaşır ve PDF silme yok;
+        # shortcut: tüm kullanıcılar tek kütüphaneyi paylaşır;
         # uygulama başkalarına sunulacaksa kullanıcı başına ayrı index gerekir
-        add_button.click(upload, [files, language], [status, summary, files])
+        add_button.click(upload, [files, version, language], [status, version, library_button, files],
+                         concurrency_id="library")
+        ui.load(lambda: library_update("tr"), None, library_button)  # yenilemede güncel sayı
         query = gr.Textbox(label=t["question"], placeholder=t["placeholder"])
         button = gr.Button(t["search"], variant="primary")
         with gr.Row():
             with gr.Column(scale=1, min_width=300):
+                warning = gr.Markdown()  # düşük skor uyarısı
                 results = gr.Radio(label=t["results"], choices=[])
                 with gr.Accordion(t["page_text"], open=False) as text_section:
                     text = gr.Textbox(show_label=False, lines=15, max_lines=25, interactive=False)
             with gr.Column(scale=3):
                 pages = gr.Gallery(label=t["page_image"], columns=1, height=800, object_fit="contain")
 
-        gr.on([button.click, query.submit], run_search, [query, language], [results, found, text, pages])
+        gr.on([button.click, query.submit], run_search, [query, language],
+              [results, found, text, pages, warning])
         # .input yalnızca kullanıcı tıklayınca tetiklenir; arama sonrası çift çizim olmaz
         results.input(open_result, [results, found, language], [text, pages])
         language.input(change_language, [language, found, results],
-                       [summary, add_section, files, add_button, status, query, button,
-                        results, text_section, text, pages])
+                       [library_button, library_status, add_section, files, add_button, status, query, button,
+                        results, text_section, text, pages, close_button, warning])
     return ui
 
 
 if __name__ == "__main__":
     theme = gr.themes.Default(primary_hue="slate")  # varsayılan turuncu yerine sakin gri-mavi
     # yalnızca localhost, paylaşım linki yok
-    css = "#language .wrap { justify-content: flex-end; }"  # dil seçeneği sağ üstte
-    build_ui(*load(allow_empty=True)).launch(theme=theme, css=css, max_file_size="100mb")
+    build_ui(*load(allow_empty=True)).launch(theme=theme, css=CSS, head=HEAD, max_file_size="100mb")

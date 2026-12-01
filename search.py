@@ -7,6 +7,14 @@ from build_index import INDEX_PATH, MODEL_NAME
 
 QUERY_PREFIX = "query: "  # parçalar "passage: " ile embed edildi, e5 sorguda bunu bekler
 TOP_K = 5
+# Birinci sonucun skoru bunun altındaysa "cevap slaytlarda olmayabilir" uyarısı verilir.
+# shortcut: eşik 43 cevaplı ve 22 cevapsız soruyla (calibrate.py) seçildi; sonuçları gizlemez,
+# yalnızca uyarır. PDF'ler veya model değişirse calibrate.py ile yeniden ayarla.
+LOW_CONFIDENCE = 0.82
+
+
+def is_low_confidence(results: list[tuple[float, dict]]) -> bool:
+    return bool(results) and results[0][0] < LOW_CONFIDENCE
 
 
 def top_pages(scores: torch.Tensor, chunks: list[dict], k: int = TOP_K) -> list[tuple[float, dict]]:
@@ -51,6 +59,9 @@ def describe(rank: int, score: float, c: dict, score_word: str = "skor", page_wo
 
 
 def show(results: list[tuple[float, dict]]) -> None:
+    if is_low_confidence(results):
+        print(f"\nUyarı: en iyi skor {results[0][0]:.3f} < {LOW_CONFIDENCE}; "
+              "bu sorunun cevabı slaytlarda olmayabilir. Sonuçlar yine de aşağıda.")
     for rank, (score, c) in enumerate(results, start=1):
         print(f"\n{describe(rank, score, c)}")
         print(f"   {c['text'][:250]}")
