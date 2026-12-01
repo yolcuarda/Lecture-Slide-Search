@@ -1,0 +1,16 @@
+import torch
+
+from search import top_pages
+
+
+def chunk(page):
+    return {"pdf": "x.pdf", "first_page": page, "last_page": page}
+
+
+chunks = [chunk(1), chunk(2), chunk(2), chunk(3)]  # 2. sayfa ikiye bölünmüş
+results = top_pages(torch.tensor([0.1, 0.8, 0.9, 0.5]), chunks, k=3)
+
+assert [c["first_page"] for _, c in results] == [2, 3, 1]  # skora göre sıralı, sayfa tekrarı yok
+assert abs(results[0][0] - 0.9) < 1e-6  # bölünmüş sayfada iyi olan yarının skoru
+assert len(top_pages(torch.tensor([0.1, 0.8, 0.9, 0.5]), chunks, k=10)) == 3  # k > sayfa sayısı
+print("OK")
