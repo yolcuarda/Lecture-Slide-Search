@@ -1,4 +1,57 @@
-from build_index import chunk_pages, clean_text, split_long
+import tempfile
+from pathlib import Path
+
+import pymupdf
+import torch
+
+from build_index import add_pdf, chunk_pages, clean_text, split_long
+
+
+class FakeModel:  # gerçek modeli yüklemeden ekleme akışını dener
+    max_seq_length = 1000
+
+    def tokenizer(self, text, verbose=False):
+        return {"input_ids": text.split()}
+
+    def encode(self, texts, **kwargs):
+        return torch.ones(len(texts), 4)
+
+
+def make_pdf(path, text):
+    path.parent.mkdir(exist_ok=True)
+    doc = pymupdf.open()
+    page = doc.new_page()
+    if text:
+        page.insert_text((50, 50), text)
+    doc.save(path)
+    doc.close()
+    return path
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    library, index = tmp / "pdfs", tmp / "index.pt"
+
+    def add(src, embeddings, chunks):
+        return add_pdf(src, FakeModel(), "fake", embeddings, chunks, library, index)
+
+    e, c, msg = add(make_pdf(tmp / "in" / "a.pdf", "birinci ders"), None, [])  # boş kütüphane
+    assert msg == ("added", 1) and len(e) == len(c) == 1 and (library / "a.pdf").exists()
+    e, c, msg = add(make_pdf(tmp / "in" / "b.pdf", "ikinci ders"), e, c)  # eskiler korunur
+    assert [x["pdf"] for x in c] == ["a.pdf", "b.pdf"]
+    saved = torch.load(index, weights_only=True)
+    assert len(saved["chunks"]) == len(saved["embeddings"]) == 2
+
+    original = (library / "a.pdf").read_bytes()
+    assert add(library / "a.pdf", e, c)[2][0] == "exists"
+    assert add(make_pdf(tmp / "other" / "a.pdf", "başka"), e, c)[2][0] == "name_conflict"
+    assert (library / "a.pdf").read_bytes() == original  # üzerine yazılmaz
+    (tmp / "in" / "broken.pdf").write_bytes(b"pdf degil")
+    assert add(tmp / "in" / "broken.pdf", e, c)[2][0] == "unreadable"
+    assert add(make_pdf(tmp / "in" / "empty.pdf", ""), e, c)[2][0] == "no_text"
+    assert sorted(p.name for p in library.iterdir()) == ["a.pdf", "b.pdf"]  # reddedilen kopyalanmaz
+    assert len(torch.load(index, weights_only=True)["chunks"]) == 2
+
 
 footer = """1.28
 Silberschatz, Galvin and Gagne ©2009

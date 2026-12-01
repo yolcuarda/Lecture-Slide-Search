@@ -3,7 +3,12 @@ from pathlib import Path
 
 import pymupdf
 
-from app import render_pages
+from app import TEXTS, format_page_text, render_pages
+
+assert TEXTS["tr"].keys() == TEXTS["en"].keys()  # bir dilde unutulan metin olmasın
+
+raw = "Semafor\n\nbirinci madde\nikinci  sonuç\n \n• \nüçüncü\n"
+assert format_page_text(raw) == "Semafor\n• birinci madde\n   ◦ ikinci ⇒ sonuç\n• üçüncü"
 
 with tempfile.TemporaryDirectory() as tmp:
     doc = pymupdf.open()

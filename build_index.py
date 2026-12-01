@@ -1,5 +1,6 @@
 """pdfs/ klasöründeki PDF'leri parçalar, embedding'ler ve index.pt olarak kaydeder."""
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -63,6 +64,61 @@ def split_long(chunk: dict, count_tokens, max_tokens: int) -> list[dict]:
             for piece in split_long({**chunk, "text": " ".join(half)}, count_tokens, max_tokens)]
 
 
+def embed_chunks(chunks: list[dict], model, show_progress: bool = False):
+    """Uzun parçaları böler ve embed eder; (parçalar, CPU tensor) döndürür."""
+    limit = model.max_seq_length  # aşan kısmı model sessizce keser
+
+    def count_tokens(text: str) -> int:
+        return len(model.tokenizer(PASSAGE_PREFIX + text, verbose=False)["input_ids"])
+
+    chunks = [piece for c in chunks for piece in split_long(c, count_tokens, limit)]
+    assert all(count_tokens(c["text"]) <= limit for c in chunks)
+    embeddings = model.encode([c["text"] for c in chunks], prompt=PASSAGE_PREFIX, batch_size=BATCH_SIZE,
+                              normalize_embeddings=True,  # dot product = cosine similarity
+                              convert_to_tensor=True, show_progress_bar=show_progress)
+    return chunks, embeddings.cpu()
+
+
+def save_index(chunks: list[dict], embeddings, model_name: str, index_path: Path = INDEX_PATH) -> None:
+    import torch
+
+    tmp = index_path.with_suffix(".tmp.pt")
+    torch.save({"model": model_name, "chunks": chunks, "embeddings": embeddings.cpu()}, tmp)
+    tmp.replace(index_path)  # yazma yarıda kalırsa eski index bozulmaz
+
+
+def add_pdf(src: Path, model, model_name: str, embeddings, chunks: list[dict],
+            pdf_dir: Path = PDF_DIR, index_path: Path = INDEX_PATH):
+    """Tek PDF'i kütüphaneye ekler, yalnızca onu embed eder. (embeddings, chunks, (durum, ayrıntı)) döndürür."""
+    import torch
+
+    name, dest = src.name, pdf_dir / src.name
+
+    def unchanged(status: str, detail=None):
+        return embeddings, chunks, (status, detail)
+
+    if dest.exists() and dest.read_bytes() != src.read_bytes():
+        return unchanged("name_conflict")
+    if any(c["pdf"] == name for c in chunks):
+        return unchanged("exists")
+    try:
+        new_chunks = chunk_pages(read_pages(src), name)
+    except Exception as error:  # bozuk veya şifreli dosya
+        return unchanged("unreadable", type(error).__name__)
+    if not new_chunks:
+        return unchanged("no_text")
+
+    new_chunks, new_embeddings = embed_chunks(new_chunks, model)
+    if embeddings is not None:
+        new_embeddings = torch.cat([embeddings.cpu(), new_embeddings])
+    all_chunks = chunks + new_chunks
+    pdf_dir.mkdir(exist_ok=True)
+    if not dest.exists():
+        shutil.copyfile(src, dest)
+    save_index(all_chunks, new_embeddings, model_name, index_path)
+    return new_embeddings, all_chunks, ("added", len(new_chunks))
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     pdf_paths = sorted(PDF_DIR.glob("*.pdf"))
@@ -84,21 +140,10 @@ def main() -> None:
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = SentenceTransformer(MODEL_NAME, device=device)
-    limit = model.max_seq_length  # aşan kısmı model sessizce keser
-
-    def count_tokens(text: str) -> int:
-        return len(model.tokenizer(PASSAGE_PREFIX + text, verbose=False)["input_ids"])
-
-    too_long = sum(count_tokens(c["text"]) > limit for c in chunks)
-    print(f"{too_long}/{len(chunks)} parça {limit} token'dan uzun, bölünüyor")
-    chunks = [piece for c in chunks for piece in split_long(c, count_tokens, limit)]
-    assert all(count_tokens(c["text"]) <= limit for c in chunks)
-    texts = [c["text"] for c in chunks]
-
-    embeddings = model.encode(texts, prompt=PASSAGE_PREFIX, batch_size=BATCH_SIZE,
-                              normalize_embeddings=True,  # dot product = cosine similarity
-                              convert_to_tensor=True, show_progress_bar=True)
-    torch.save({"model": MODEL_NAME, "chunks": chunks, "embeddings": embeddings.cpu()}, INDEX_PATH)
+    before = len(chunks)
+    chunks, embeddings = embed_chunks(chunks, model, show_progress=True)
+    print(f"Uzun parçalar bölündü: {before} -> {len(chunks)}")
+    save_index(chunks, embeddings, MODEL_NAME, INDEX_PATH)
     print(f"Kaydedildi: {INDEX_PATH.name} | {len(chunks)} parça, {tuple(embeddings.shape)}, device={device}")
 
 

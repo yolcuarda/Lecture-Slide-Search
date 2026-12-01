@@ -3,7 +3,7 @@ import sys
 
 import torch
 
-from build_index import INDEX_PATH
+from build_index import INDEX_PATH, MODEL_NAME
 
 QUERY_PREFIX = "query: "  # parçalar "passage: " ile embed edildi, e5 sorguda bunu bekler
 TOP_K = 5
@@ -24,13 +24,16 @@ def top_pages(scores: torch.Tensor, chunks: list[dict], k: int = TOP_K) -> list[
     return results
 
 
-def load():
-    if not INDEX_PATH.exists():
+def load(allow_empty: bool = False):
+    """(model, embeddings, chunks). allow_empty: index yoksa boş kütüphaneyle başla (arayüz için)."""
+    if not INDEX_PATH.exists() and not allow_empty:
         sys.exit("index.pt yok, önce build_index.py çalıştır.")
     from sentence_transformers import SentenceTransformer
 
-    index = torch.load(INDEX_PATH, weights_only=True)
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    if not INDEX_PATH.exists():
+        return SentenceTransformer(MODEL_NAME, device=device), None, []
+    index = torch.load(INDEX_PATH, weights_only=True)
     model = SentenceTransformer(index["model"], device=device)
     return model, index["embeddings"].to(device), index["chunks"]
 
@@ -41,10 +44,10 @@ def search(query: str, model, embeddings: torch.Tensor, chunks: list[dict],
     return top_pages(embeddings @ q, chunks, k)  # vektörler normalize: dot product = cosine
 
 
-def describe(rank: int, score: float, c: dict) -> str:
+def describe(rank: int, score: float, c: dict, score_word: str = "skor", page_word: str = "sayfa") -> str:
     first, last = c["first_page"], c["last_page"]
     pages = str(first) if first == last else f"{first}-{last}"
-    return f"{rank}. skor {score:.3f} | {c['pdf']} | sayfa {pages}"
+    return f"{rank}. {score_word} {score:.3f} | {c['pdf']} | {page_word} {pages}"
 
 
 def show(results: list[tuple[float, dict]]) -> None:
