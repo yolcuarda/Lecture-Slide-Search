@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+# ders slaytlari ve slayt metni iceren index repoya girmez
+pdfs/
+index.pt
+index/
+*.pt
+models/
+
+CLAUDE.md
+.claude/
+NOTES.md
