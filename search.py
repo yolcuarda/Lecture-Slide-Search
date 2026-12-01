@@ -12,7 +12,7 @@ TOP_K = 5
 # yalnızca uyarır. PDF'ler veya model değişirse calibrate.py ile yeniden ayarla.
 LOW_CONFIDENCE = 0.82
 # Skoru bunun altındaki sonuçlar kullanıcıya gösterilmez (evaluate.py ve calibrate.py etkilenmez, ham sonucu kullanır).
-# shortcut: ölçüm: 0.80'de 31 doğru sonuçtan 1'i kayboldu, cevapsız soruların %32'sinde liste boşaldı.
+# shortcut: ölçüm: 0.80'de 32 doğru sonuçtan 1'i kayboldu, cevapsız soruların %32'sinde liste boşaldı.
 # İngilizce sorular daha düşük skor aldığı için bunlardan bazı doğru sonuçlar da gizlenebilir.
 MIN_SCORE = 0.80
 

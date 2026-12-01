@@ -11,7 +11,7 @@ PDF_DIR = ROOT / "pdfs"
 INDEX_PATH = ROOT / "index.pt"
 MODEL_NAME = "intfloat/multilingual-e5-base"  # slaytlar Türkçe
 PASSAGE_PREFIX = "passage: "  # e5 bunu bekler; sorgu tarafında "query: " kullanılmalı
-MIN_WORDS = 50  # bundan kısa parça komşu sayfayla birleşir
+MIN_WORDS = 30  # bundan kısa parça komşu sayfayla birleşir (0/20/30/50/80/120 denendi; 80+ büyük parçalarla sahte kazanç veriyor)
 BATCH_SIZE = 32
 # İşletim Sistemleri slaytlarının alt yazısı (hemen üstündeki "1.28" gibi slayt numarasıyla birlikte)
 FOOTER = re.compile(
