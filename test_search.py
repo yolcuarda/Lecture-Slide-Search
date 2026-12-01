@@ -13,7 +13,17 @@ results = top_pages(torch.tensor([0.1, 0.8, 0.9, 0.5]), chunks, k=3)
 assert [c["first_page"] for _, c in results] == [2, 3, 1]  # skora göre sıralı, sayfa tekrarı yok
 assert abs(results[0][0] - 0.9) < 1e-6  # bölünmüş sayfada iyi olan yarının skoru
 assert len(top_pages(torch.tensor([0.1, 0.8, 0.9, 0.5]), chunks, k=10)) == 3  # k > sayfa sayısı
-from search import LOW_CONFIDENCE, MIN_SCORE, is_low_confidence, visible
+from search import LOW_CONFIDENCE, MIN_SCORE, bm25_scores, is_low_confidence, minmax, tokenize, visible
+
+assert tokenize("İşletim Sistemleri IRAK") == ["işlet", "siste", "ırak"]  # Türkçe büyük harfler, kök = ilk 5 harf
+texts = [{"text": "semafor kilit"}, {"text": "ağ paket"}]
+sc = bm25_scores("Semaforlar nedir?", texts)  # "semaforlar" -> "semaf", parçadaki "semafor" ile eşleşir
+assert sc[0] > 0 and sc[1] == 0
+assert bm25_scores("hiç yok", texts).sum() == 0  # eşleşme yoksa sıfır
+assert minmax(torch.tensor([0.0, 0.0])).tolist() == [0.0, 0.0]  # hepsi eşitse bölme hatası yok
+assert minmax(torch.tensor([1.0, 3.0])).tolist() == [0.0, 1.0]
+ranked = top_pages(torch.tensor([0.1, 0.9]), [chunk(1), chunk(2)], k=2, shown=torch.tensor([7.0, 8.0]))
+assert [(s_, c["first_page"]) for s_, c in ranked] == [(8.0, 2), (7.0, 1)]  # sıra scores'a, görünen skor shown'a göre
 
 shown = visible([(MIN_SCORE + 0.1, chunk(1)), (MIN_SCORE, chunk(2)), (MIN_SCORE - 0.01, chunk(3))])
 assert [c["first_page"] for _, c in shown] == [1, 2]  # eşiğin altı gizlenir, eşitse kalır

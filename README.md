@@ -67,9 +67,9 @@ Soru vermeden çalıştırırsan art arda soru sorabilirsin.
 1. **Metin:** PyMuPDF her sayfanın metnini çıkarır. Aramaya girmeden önce tekrar eden alt yazılar ve slayt işaretleri ("Slayt 34", "Introduction: 1-31" gibi) silinir, sembol fontlarının madde işaretleri atılır (ekranda ise madde işaretleri gösterilir).
 2. **Chunking:** Her sayfa bir parçadır. 30 kelimeden kısa sayfalar komşu sayfayla birleşir (0, 20, 30, 50, 80 ve 120 denendi; 80 ve üstü parçalar 2 sayfa kapsayıp ölçümü şişirdiği için seçilmedi). Modelin 512 token sınırını aşan parçalar bölünür.
 3. **Embedding:** `intfloat/multilingual-e5-base` her parçayı 768 boyutlu bir vektöre çevirir (`passage: ` ön ekiyle; soruda `query: `). Sonuçlar `torch.save` ile `index.pt` dosyasına yazılır.
-4. **Arama:** Vektörler normalize olduğu için dot product, cosine similarity'ye eşittir. Skorlar sıralanır, ilk 5 sonuç gösterilir. Bölünmüş bir sayfa listede bir kez yer alır.
+4. **Arama (hybrid):** İki skor birleştirilir. (a) Anlam benzerliği: vektörler normalize olduğu için dot product, cosine similarity'ye eşittir. (b) Kelime eşleşmesi: BM25, kelimelerin ilk 5 harfi köke yakın kabul edilerek (Türkçe ekler için kaba bir yöntem). Sıralama %65 anlam + %35 BM25 ile (ikisi de 0–1'e ölçeklenir) yapılır, ilk 5 sonuç gösterilir. Ekranda ve eşiklerde yalnızca anlam skoru kullanılır. Bölünmüş bir sayfa listede bir kez yer alır.
 
-Her soru bütün parçalarla karşılaştırılır: skor hesabı `O(N·d)`, sıralama `O(N log N)` (N: parça sayısı, d: 768).
+Her soru bütün parçalarla karşılaştırılır: anlam skoru `O(N·d)`, BM25 her aramada parça metinlerinden yeniden hesaplanır (`O(toplam kelime)`), sıralama `O(N log N)` (N: parça sayısı, d: 768). Bu boyutta milisaniyeler sürer; kütüphane on binlerce parçaya çıkarsa BM25 önbelleğe alınmalı.
 
 Model çok dillidir: Türkçe dışındaki kaynaklar ve farklı dilde sorular da kullanılabilir. Ölçüm yalnızca Türkçe sorularla yapıldı.
 
@@ -83,11 +83,11 @@ Model çok dillidir: Türkçe dışındaki kaynaklar ve farklı dilde sorular da
 
 | Grup | Soru | Hit@1 | Hit@5 | MRR |
 |---|---|---|---|---|
-| temel | 24 | 0.79 | 0.92 | 0.86 |
-| zor | 19 | 0.47 | 0.53 | 0.51 |
-| hepsi | 43 | 0.65 | 0.74 | 0.70 |
+| temel | 24 | 0.67 | 0.96 | 0.79 |
+| zor | 19 | 0.58 | 0.68 | 0.62 |
+| hepsi | 43 | 0.63 | 0.84 | 0.71 |
 
-Metin temizliği ve birleştirme eşiği (50 → 30) değişikliklerinden önceki değerler: temel 0.58 / 0.83 / 0.71, zor 0.42 / 0.53 / 0.48. Temizlik tek başına 10 sorunun sırasını iyileştirdi, 6'sının kötüleştirdi, 27'sini değiştirmedi. Setler küçük olduğu için bu farkları kesin kazanç sayma. `zor` grubundaki Hit@5 hiçbir değişiklikte kıpırdamadı: kelime uyuşmazlığı ve terimsiz tarifler hâlâ aşılmış değil.
+Geçmiş (aynı 43 soru): ilk sürüm temel 0.58 / 0.83 / 0.71 ve zor 0.42 / 0.53 / 0.48 idi. Sırayla metin temizliği, birleştirme eşiği (50 → 30) ve hybrid arama eklendi; yalnız anlam aramasıyla son durum temel 0.79 / 0.92 / 0.86, zor 0.47 / 0.53 / 0.51 idi. Hybrid, zor sorularda Hit@5'i 0.53'ten 0.68'e çıkardı, ama Hit@1'i hafif düşürdü (0.65 → 0.63): doğru sayfa ilk 5'e daha sık giriyor, 1. sıraya her zaman çıkmıyor. BM25 ağırlığı (0.35) aynı sorular üzerinde 7 varyant denenerek seçildi; setler küçük olduğu için bu kazançları kesin sayma.
 
 - Kendi sorularını `eval_own.txt` dosyasına `Soru | PDF adı: sayfalar` biçiminde ekleyebilirsin (biçim dosyanın başında anlatılır). `evaluate.py` bunları da çalıştırır ve sonucunu ayrıca yazar.
 - **Hit@1 / Hit@5:** Doğru sayfayı içeren bir sonucun 1. sırada / ilk 5'te olduğu soruların oranı. **MRR:** İlk doğru sonucun sıra numarasının tersinin ortalaması.
@@ -105,7 +105,7 @@ Get-ChildItem test_*.py | ForEach-Object { .\.venv\Scripts\python.exe $_.Name }
 ## Bilinen sınırlamalar
 
 - OCR yok: taranmış veya görsel olarak duran yazılar aranmaz.
-- Skor bir doğruluk yüzdesi değildir. Arayüz ve komut satırı iki eşik uygular (`search.py`): skoru **0.80'in altındaki sonuçlar gizlenir** (hiçbiri kalmazsa "ilgili sonuç bulunamadı" yazar), birinci sonuç **0.82'nin altındaysa** "cevap slaytlarda olmayabilir" uyarısı çıkar. Bu yüzden 5'ten az sonuç görebilirsin. Eşikler 43 cevaplı ve 22 cevapsız soruyla (`calibrate.py`, `eval_none.txt`) seçildi: 0.80'de cevabı olan 32 doğru sonuçtan 1'i gizlendi, cevabı olmayan soruların %32'sinde liste boşaldı. 0.82'de cevabı olan soruların yaklaşık %2'si uyarı alır, cevabı olmayanların yaklaşık %91'i uyarı alır. İngilizce sorular genelde daha düşük skor alır, bu yüzden bazı doğru sonuçları gizlenebilir. `evaluate.py` ve `calibrate.py` bu kesimden etkilenmez, ham sonucu kullanır. Kütüphane veya model değişirse eşikleri `calibrate.py` ile yeniden kontrol et.
+- Skor bir doğruluk yüzdesi değildir. Arayüz ve komut satırı iki eşik uygular (`search.py`): skoru **0.80'in altındaki sonuçlar gizlenir** (hiçbiri kalmazsa "ilgili sonuç bulunamadı" yazar), birinci sonuç **0.82'nin altındaysa** "cevap slaytlarda olmayabilir" uyarısı çıkar. Bu yüzden 5'ten az sonuç görebilirsin. Eşikler 43 cevaplı ve 22 cevapsız soruyla (`calibrate.py`, `eval_none.txt`) seçildi: 0.80'de cevabı olan 36 doğru sonuçtan 2'si gizlendi, cevabı olmayan soruların %41'inde liste boşaldı. 0.82'de cevabı olan soruların yaklaşık %12'si uyarı alır, cevabı olmayanların yaklaşık %91'i uyarı alır (0.81'de bu oranlar %2 ve %77; ayrım hybrid öncesi kadar keskin değil). İngilizce sorular genelde daha düşük skor alır, bu yüzden bazı doğru sonuçları gizlenebilir. `evaluate.py` ve `calibrate.py` bu kesimden etkilenmez, ham sonucu kullanır. Kütüphane veya model değişirse eşikleri `calibrate.py` ile yeniden kontrol et.
 - Kelimeler boşluklardan sayıldığı için Çince ve Japonca gibi dillerde parçalama düzgün çalışmaz.
 - Alt yazı temizliği ve sembol çevirileri geliştirmede kullanılan slaytlara özeldir.
 - Formül, tablo ve şekil içeren sayfalarda metin dağınık olabilir; sayfa görüntüsüne bak.
