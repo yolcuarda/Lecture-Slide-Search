@@ -35,9 +35,10 @@ def load():
     return model, index["embeddings"].to(device), index["chunks"]
 
 
-def search(query: str, model, embeddings: torch.Tensor, chunks: list[dict]) -> list[tuple[float, dict]]:
+def search(query: str, model, embeddings: torch.Tensor, chunks: list[dict],
+           k: int = TOP_K) -> list[tuple[float, dict]]:
     q = model.encode(query, prompt=QUERY_PREFIX, normalize_embeddings=True, convert_to_tensor=True)
-    return top_pages(embeddings @ q, chunks)  # vektörler normalize: dot product = cosine
+    return top_pages(embeddings @ q, chunks, k)  # vektörler normalize: dot product = cosine
 
 
 def describe(rank: int, score: float, c: dict) -> str:
