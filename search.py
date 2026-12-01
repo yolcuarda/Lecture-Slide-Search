@@ -40,11 +40,15 @@ def search(query: str, model, embeddings: torch.Tensor, chunks: list[dict]) -> l
     return top_pages(embeddings @ q, chunks)  # vektörler normalize: dot product = cosine
 
 
+def describe(rank: int, score: float, c: dict) -> str:
+    first, last = c["first_page"], c["last_page"]
+    pages = str(first) if first == last else f"{first}-{last}"
+    return f"{rank}. skor {score:.3f} | {c['pdf']} | sayfa {pages}"
+
+
 def show(results: list[tuple[float, dict]]) -> None:
     for rank, (score, c) in enumerate(results, start=1):
-        first, last = c["first_page"], c["last_page"]
-        pages = str(first) if first == last else f"{first}-{last}"
-        print(f"\n{rank}. skor {score:.3f} | {c['pdf']} | sayfa {pages}")
+        print(f"\n{describe(rank, score, c)}")
         print(f"   {c['text'][:250]}")
 
 
