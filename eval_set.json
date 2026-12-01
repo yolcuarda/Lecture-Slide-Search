@@ -22,5 +22,25 @@
   {"q": "Go-Back-N protokolünde bir paket kaybolursa ne olur?", "answers": {"Student Notes-03-Taşıma Katmanı.pdf": [35]}},
   {"q": "Gönderici hızlı davranıp alıcının tamponunu taşırmasın diye TCP ne yapar?", "answers": {"Student Notes-03-Taşıma Katmanı.pdf": [45, 46, 47]}},
   {"q": "TCP yavaş başlangıç aşamasında gönderme hızı nasıl artar?", "answers": {"Student Notes-03-Taşıma Katmanı.pdf": [61, 62]}},
-  {"q": "TCP üçlü el sıkışma nasıl yapılır?", "answers": {"Student Notes-03-Taşıma Katmanı.pdf": [51]}}
+  {"q": "TCP üçlü el sıkışma nasıl yapılır?", "answers": {"Student Notes-03-Taşıma Katmanı.pdf": [51]}},
+
+  {"group": "zor", "q": "Bir cihaz işlemciden ilgi beklediğinde işlemci o an yaptığı işi nasıl hatırlar ve nereye döner?", "answers": {"2Hafta.pdf": [12, 13]}},
+  {"group": "zor", "q": "Sık kullanılan verilere daha çabuk ulaşmak için sistem hangi yöntemi kullanır?", "answers": {"2Hafta.pdf": [19]}},
+  {"group": "zor", "q": "Yeni bir program mevcut bir işlemden nasıl türetilip çalıştırılır?", "answers": {"3hafta.pdf": [18, 19, 21, 22]}},
+  {"group": "zor", "q": "Her gelen istek için yeni bir thread yaratmak yerine ne yapılabilir?", "answers": {"ders4.pdf": [34]}},
+  {"group": "zor", "q": "Bir işin bir sonraki CPU süresini önceden nasıl tahmin ederiz?", "answers": {"ders5.pdf": [15, 16, 17]}},
+  {"group": "zor", "q": "Üç sıralı bir zamanlayıcıda işler hangi kurala göre alt sıralara iner?", "answers": {"ders5.pdf": [26, 27]}},
+  {"group": "zor", "q": "What priority ranges does the Linux scheduler use?", "answers": {"ders5.pdf": [41, 42]}},
+  {"group": "zor", "q": "İki thread aynı değişkeni aynı anda artırıp azaltırsa sonuç neden bozulabilir?", "answers": {"ders6.pdf": [7, 8], "ders7.pdf": [10, 11]}},
+  {"group": "zor", "q": "Sistem bir kaynak talebini hangi durumda güvenle karşılayabilir?", "answers": {"ders8.pdf": [22, 23, 24]}},
+  {"group": "zor", "q": "Sistem tıkandıktan sonra çıkış yolu olarak neler yapılabilir?", "answers": {"ders8.pdf": [48, 49]}},
+  {"group": "zor", "q": "Gelen paket hangi uygulamaya ait olduğunu ve hangi sokete verileceğini nasıl bilir?", "answers": {"Student Notes-03-Taşıma Katmanı.pdf": [8, 9, 10, 11]}},
+  {"group": "zor", "q": "Dosya paylaşım ağında önce hangi parçaları indirmek mantıklı?", "answers": {"Student Notes-02-Uygulama Katmanı.pdf": [96]}},
+  {"group": "zor", "q": "Mektubu göndermek için kullanılan protokol ile posta kutusunu okumak için kullanılan aynı mı?", "answers": {"Student Notes-02-Uygulama Katmanı.pdf": [70]}},
+  {"group": "zor", "q": "Bekleme süresi çok kısa ya da çok uzun seçilirse bağlantıya ne olur?", "answers": {"Student Notes-03-Taşıma Katmanı.pdf": [41, 42]}},
+  {"group": "zor", "q": "Bir paketin hedefe giderken uğradığı durakları hangi araç gösterir?", "answers": {"StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf": [54, 55, 56]}},
+  {"group": "zor", "q": "Why is a new web connection set up faster over HTTP/3 than over HTTPS on TCP?", "answers": {"Student Notes-03-Taşıma Katmanı.pdf": [69, 70, 71]}},
+  {"group": "zor", "q": "What is head-of-line blocking?", "answers": {"Student Notes-02-Uygulama Katmanı.pdf": [55, 60]}},
+  {"group": "zor", "q": "İki uç arasındaki en yavaş bağlantı genel aktarım hızını nasıl sınırlar?", "answers": {"StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf": [58, 59, 60, 61, 62]}},
+  {"group": "zor", "q": "Önbelleğe alınan ad kayıtları neden bir süre sonra silinir?", "answers": {"Student Notes-02-Uygulama Katmanı.pdf": [78, 81]}}
 ]

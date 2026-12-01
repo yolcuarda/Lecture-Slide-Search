@@ -1,4 +1,22 @@
-from evaluate import first_hit_rank, is_hit, summarize
+from evaluate import first_hit_rank, is_hit, parse_own, parse_pages, summarize
+
+assert parse_pages("4, 6-8") == [4, 6, 7, 8]
+text = """# yorum
+Semafor nedir? | ders6.pdf: 19, 20 ; ders7.pdf: 19-20
+
+a | b sorusu | x.pdf: 3
+"""
+assert parse_own(text) == [
+    {"q": "Semafor nedir?", "answers": {"ders6.pdf": [19, 20], "ders7.pdf": [19, 20]}},
+    {"q": "a | b sorusu", "answers": {"x.pdf": [3]}},  # sorudaki "|" korunur
+]
+for bad in ["sadece soru", "soru | x.pdf", "soru | x.pdf: abc", "| x.pdf: 3"]:
+    try:
+        parse_own(bad)
+    except ValueError as error:
+        assert "satır 1" in str(error)
+    else:
+        raise AssertionError(bad)
 
 
 def chunk(pdf, first, last):

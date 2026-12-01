@@ -1,0 +1,28 @@
+# Kendi test sorularım. "#" ile başlayan satırlar ve boş satırlar yok sayılır.
+#
+# Her soru tek satır:
+#   Soru | PDF adı: sayfalar
+#
+# Aynı konu iki PDF'te geçiyorsa ";" ile ekle:
+#   Soru | ders6.pdf: 10 ; ders7.pdf: 13
+#
+# Birden fazla sayfa: virgülle (4, 6) veya aralıkla (5-7).
+#   Soru | StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf: 31-34
+#
+# İpuçları:
+# - Soruyu çalışırken gerçekten sorabileceğin gibi yaz. Slayttaki cümleyi kopyalama:
+#   kopyalarsan test kolaylaşır ve sonuç olduğundan iyi görünür.
+# - Doğru sayfa = cevabın gerçekten yazdığı sayfa. Numara, PDF okuyucuda o sayfanın
+#   kaçıncı sayfa olduğudur (slayt üzerindeki "Slayt 48" gibi numara değil).
+#   Uygulamada sonuç satırındaki "sayfa N" de aynı sayıyı kullanır.
+# - PDF adı, dosya adıyla birebir aynı olmalı (büyük/küçük harf ve Türkçe karakterler dahil).
+# - Cevabı birden fazla sayfaya yayılıyorsa hepsini yaz; bunlardan biri ilk 5'e girerse soru isabet sayılır.
+# - Sonuca bakıp sayfayı kolaylaştırma. Sayfayı yanlış yazdığını fark edersen düzelt, ama bunu
+#   arama sonucunu gördükten sonra yapıyorsan not al.
+# - 10-15 soru iyi bir başlangıç. Bazılarını İngilizce de yazabilirsin.
+#
+# Aşağıdaki satırların başındaki "#" işaretini kaldırıp kendi örneğinle değiştir:
+#
+# Semafor ne işe yarar? | ders6.pdf: 19, 20 ; ders7.pdf: 19, 20
+# Alıcı bilgisayar tamponu dolarsa TCP ne yapar? | Student Notes-03-Taşıma Katmanı.pdf: 45-47
+

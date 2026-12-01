@@ -1,0 +1,29 @@
+# Cevabı slaytlarda OLMAYAN sorular (satır başına bir soru; "#" ile başlayanlar yok sayılır).
+# Konu dışı bir soruda uygulamanın "bulunamadı" demesi gerekir; calibrate.py bunu ölçer.
+# Her konunun slaytlarda 0 kez geçtiği kelime araması ile kontrol edildi.
+
+# Tamamen konu dışı
+Menemen nasıl yapılır?
+Dünya Kupası'nı en çok hangi ülke kazandı?
+İstanbul'dan Ankara'ya en ucuz yol hangisi?
+Hafta sonu hangi film izlenir?
+asdf qwerty zxcv
+Merhaba nasılsın?
+
+# Konuya yakın ama slaytlarda geçmeyen
+Docker konteynerleri nasıl çalışır?
+Kubernetes pod nedir?
+SQL JOIN çeşitleri nelerdir?
+IPv6 adresi kaç bit uzunluğundadır?
+BGP ile OSPF arasındaki fark nedir?
+RAID 5 nasıl çalışır?
+LRU sayfa değiştirme algoritması nasıl çalışır?
+CSMA/CA protokolü nedir?
+Bluetooth nasıl eşleşir?
+Blockchain nedir?
+Sinir ağlarında backpropagation nasıl çalışır?
+GPU mimarisi CPU'dan nasıl ayrılır?
+REST API ile JSON nasıl kullanılır?
+SSH ile uzak sunucuya nasıl bağlanılır?
+What is a Docker container?
+How does quantum computing work?
