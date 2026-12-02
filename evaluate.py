@@ -9,6 +9,7 @@ from search import load, search
 
 EVAL_PATH = ROOT / "eval_set.json"
 OWN_PATH = ROOT / "eval_own.txt"
+HOLDOUT_PATH = ROOT / "eval_holdout.txt"  # ayarlamada kullanılmayan bağımsız sorular
 
 
 def parse_pages(text: str) -> list[int]:
@@ -93,6 +94,13 @@ def main() -> None:
             cases += [{**c, "group": "benim"} for c in parse_own(OWN_PATH.read_text(encoding="utf-8"))]
         except ValueError as error:
             sys.exit(str(error))
+    if HOLDOUT_PATH.exists():
+        # "# --- CEVAPSIZ" satırından sonrası cevapsız sorulardır, burada ölçülmez
+        answered = HOLDOUT_PATH.read_text(encoding="utf-8").split("# --- CEVAPSIZ")[0]
+        try:
+            cases += [{**c, "group": "holdout"} for c in parse_own(answered)]
+        except ValueError as error:
+            sys.exit(str(error))
     model, embeddings, chunks = load()
 
     # yanlış yazılmış PDF adı veya sayfa, sessizce "bulunamadı" sayılmasın
@@ -122,7 +130,7 @@ def main() -> None:
     print("\n(köşeli parantez: %95 güven aralığı; Hit: Wilson, MRR: bootstrap)")
     for group in dict.fromkeys(case["group"] for case in cases):  # sıra korunur
         report(group, [r for r, case in zip(ranks, cases) if case["group"] == group])
-    report("hepsi", ranks)  # "benim" grubu asıl güvenilir olanı: slaytlara bakmadan yazılan sorular
+    report("hepsi (holdout hariç)", [r for r, case in zip(ranks, cases) if case["group"] != "holdout"])  # "benim" grubu asıl güvenilir olanı: slaytlara bakmadan yazılan sorular
 
 
 if __name__ == "__main__":

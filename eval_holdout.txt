@@ -1,0 +1,60 @@
+# Bağımsız test seti (holdout): arkadaşlardan gelen sorular, yazım düzeltilmeden. Ayarlamada KULLANILMAZ.
+# Cevap sayfaları slayt metninden bulundu; arama sonucuna veya uygulamaya bakılmadı.
+# Biçim eval_own.txt ile aynı: Soru | PDF adı: sayfalar ; PDF adı: sayfalar
+
+# --- CEVAPLI ---
+Çoklu programlamanın temel amacı nedir? (OS) | 2Hafta.pdf: 27 ; ders5.pdf: 4
+Bir işlem I/O (giriş/çıkış) işlemi yaparken neden CPU'yu elinde tutmaya devam etmez? (OS) | 2Hafta.pdf: 27 ; ders5.pdf: 4
+Bağlam değiştirme (context switch) sırasında işletim sistemi mevcut işlemin bilgilerini nereye kaydeder ve bu işlemin sisteme maliyeti nedir? (OS) | 3hafta.pdf: 17
+Süreç Kontrol Bloğu (PCB) içerisinde hangi temel bilgiler tutulur? (OS) | 3hafta.pdf: 8
+Kısa vadeli zamanlayıcı (CPU scheduler) ile uzun vadeli zamanlayıcı (job scheduler) arasındaki temel fark nedir? (OS) | 3hafta.pdf: 14,16
+Çalışan (running) durumdaki bir işlem hangi durumlarda hazır (ready) durumuna geçer, hangi durumda bekleme (waiting) durumuna geçer? (OS) | ders5.pdf: 7 ; 3hafta.pdf: 6
+UNIX/Linux sistemlerinde `fork()` sistem çağrısı çağrıldığında ana süreç (parent) ve alt süreç (child) için dönüş değerleri ne olur? (OS) | 3hafta.pdf: 21
+Aynı sürece ait iş parçacıkları (threads) hangi kaynakları ortak kullanır, hangileri kendilerine özeldir? (OS) | ders4.pdf: 4
+Kesmeyen (nonpreemptive) CPU zamanlaması ile kesen (preemptive) CPU zamanlaması arasındaki fark nedir? (OS) | ders5.pdf: 7
+En Kısa İş Önce (SJF - Shortest Job First) algoritmasının ortalama bekleme süresini minimize etmesine rağmen gerçek işletim sistemlerinde doğrudan uygulanamamasının sebebi nedir? (OS) | ders5.pdf: 13,15
+Öncelikli zamanlama (Priority Scheduling) algoritmasında ortaya çıkan açlık (starvation) problemi hangi teknikle çözülür? (OS) | ders5.pdf: 18
+Round Robin (RR) zamanlama algoritmasında zaman dilimi (time quantum - $q$) çok büyük veya çok küçük seçilirse ne gibi sonuçlar doğurur? (OS) | ders5.pdf: 19,21
+Yarışma durumu (race condition) tam olarak ne zaman meydana gelir? (OS) | ders6.pdf: 8
+Kritik kısım (critical section) problemine getirilen bir çözümün kabul edilebilir olması için sağlaması gereken 3 temel şart nedir? (OS) | ders6.pdf: 10
+Sayaç semaforu (counting semaphore) ile ikili semafor (binary semaphore) arasındaki kullanım farkı nedir? (OS) | ders6.pdf: 20
+Bir sistemde kilitlenme (deadlock) oluşabilmesi için aynı anda sağlanması gereken 4 gerekli şart nedir? (OS) | ders8.pdf: 7
+Kaynak-Ayırım Çizgesinde (Resource-Allocation Graph) bir döngü (cycle) tespit edilmesi her zaman kilitlenme olduğu anlamına gelir mi? (OS) | ders8.pdf: 13
+Kilitlenmeyi önleme (deadlock prevention) yöntemlerinden biri olan "dairesel bekleme" (circular wait) şartı pratikte nasıl engellenir? (OS) | ders8.pdf: 19
+Banker algoritmasında `Need` (ihtiyaç) matrisi nasıl hesaplanır ve bu matris neyi ifade eder? (OS) | ders8.pdf: 32,36
+Sistemin güvensiz (unsafe) bir durumda olması, sistemin kesinlikle kilitlendiği anlamına mı gelir? (OS) | ders8.pdf: 24
+Devre anahtarlama (circuit switching) ile paket anahtarlama (packet switching) arasındaki en temel kaynak paylaşımı farkı nedir? (Ağ) | StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf: 31-34
+Bir paketin bir yönlendiricide (router) uğradığı toplam düğüm gecikmesini (nodal delay) oluşturan 4 bileşen nelerdir? (Ağ) | StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf: 45,46
+İletim gecikmesi (transmission delay) ile yayılma gecikmesi (propagation delay) hangi fiziksel büyüklüklere bağlıdır? (Ağ) | StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf: 46,49
+Ağda paket kaybı (packet loss) temel olarak neden gerçekleşir? (Ağ) | StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf: 29
+İnternet protokol yığınındaki (TCP/IP) 5 katman sırasıyla hangileridir ve her katmandaki veri birimine (PDU) ne ad verilir? (Ağ) | StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf: 74-76
+Ağ cihazlarında kapsülleme (encapsulation) işlemi gönderici tarafta nasıl gerçekleşir? (Ağ) | StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf: 76,77
+İstemci-Sunucu (Client-Server) mimarisi ile Eşler Arası (P2P) mimari arasındaki ölçeklenebilirlik farkı nedir? (Ağ) | Student Notes-02-Uygulama Katmanı.pdf: 90,91
+Bir ağ uygulamasında soket (socket) hangi iki katman arasındaki arayüz görevini görür? (Ağ) | Student Notes-02-Uygulama Katmanı.pdf: 10
+HTTP protokolünün durumsuz (stateless) olması ne anlama gelir ve bu eksiklik pratikte nasıl aşılır? (Ağ) | Student Notes-02-Uygulama Katmanı.pdf: 25,39
+Kalıcı olmayan (non-persistent) HTTP ile kalıcı (persistent) HTTP bağlantıları arasındaki fark nedir? (Ağ) | Student Notes-02-Uygulama Katmanı.pdf: 26,31
+HTTP `GET` ve `POST` istek metotları sunucuya veri gönderme şekli bakımından nasıl ayrılır? (Ağ) | Student Notes-02-Uygulama Katmanı.pdf: 33,34
+Web önbellek (proxy server) kullanmanın ağ üzerindeki iki temel faydası nedir? (Ağ) | Student Notes-02-Uygulama Katmanı.pdf: 45,46
+E-posta sistemlerinde SMTP ve IMAP/POP3 protokollerinin görev dağılımı nasıldır? (Ağ) | Student Notes-02-Uygulama Katmanı.pdf: 62,70
+DNS (Domain Name System) neden tek bir merkezi sunucu yerine hiyerarşik ve dağıtık bir veritabanı olarak tasarlanmıştır? (Ağ) | Student Notes-02-Uygulama Katmanı.pdf: 72,74
+Yinelemeli (iterative) DNS sorgusu ile özyinelemeli (recursive) DNS sorgusu arasındaki fark nedir? (Ağ) | Student Notes-02-Uygulama Katmanı.pdf: 78,79
+DNS kaynak kayıtlarından (RR) `A`, `NS`, `CNAME` ve `MX` kayıtları ne işe yarar? (Ağ) | Student Notes-02-Uygulama Katmanı.pdf: 82
+BitTorrent protokolünde "tit-for-tat" (kısasa kısas) mekanizması nasıl çalışır? (Ağ) | Student Notes-02-Uygulama Katmanı.pdf: 96,97
+Taşıma katmanı (transport layer) ile ağ katmanı (network layer) arasındaki temel mantıksal fark nedir? (Ağ) | Student Notes-03-Taşıma Katmanı.pdf: 3
+Bir sunucu UDP soketi ile TCP soketini gelen paketlerde hangi parametrelere bakarak ayrıştırır (demultiplexing)? (Ağ) | Student Notes-03-Taşıma Katmanı.pdf: 9,10
+UDP güvenilir veri iletimi sağlamamasına rağmen gerçek zamanlı ses/görüntü uygulamaları veya DNS gibi servisler tarafından neden tercih edilir? (Ağ) | Student Notes-03-Taşıma Katmanı.pdf: 13
+Güvenilir veri iletim protokollerinde (rdt) paketlerin bozulduğunu veya kaybolduğunu tespit edip düzeltmek için hangi temel mekanizmalar kullanılır? (Ağ) | Student Notes-03-Taşıma Katmanı.pdf: 25,27,29
+Go-Back-N (GBN) ile Selective Repeat (SR) protokolleri paket kaybı durumunda yeniden gönderim (retransmission) açısından nasıl farklılaşır? (Ağ) | Student Notes-03-Taşıma Katmanı.pdf: 34-36
+TCP'de üçlü el sıkışma (3-way handshake) adımları sırasıyla nasıl gerçekleşir? (Ağ) | Student Notes-03-Taşıma Katmanı.pdf: 51
+TCP'deki akış kontrolü (flow control) ile tıkanıklık kontrolü (congestion control) arasındaki fark nedir? (Ağ) | Student Notes-03-Taşıma Katmanı.pdf: 47
+TCP tıkanıklık kontrolünde "Yavaş Başlangıç" (Slow Start) aşamasında tıkanıklık penceresi (`cwnd`) nasıl büyür ve ne zaman Tıkanıklıktan Kaçınma (Congestion Avoidance) aşamasına geçilir? (Ağ) | Student Notes-03-Taşıma Katmanı.pdf: 61,62
+
+# --- CEVAPSIZ (cevabı slaytlarda bulunamadı; evaluate.py bunları ölçmez) ---
+# 8, 9, 12: ilgili terimler (zombie/wait, shared memory/message passing, Amdahl) hiçbir PDF'te geçmiyor.
+# 11: Many-to-One modeli ders4 12-14'te var ama çok çekirdekte dezavantajı yazmıyor.
+# 19: spinlock/tek işlemci ilişkisi yok (ders6 23 yalnızca genel meşgul bekleme).
+Bir alt süreç çalışmasını bitirip `exit()` çağırmasına rağmen ana süreci henüz `wait()` çağırmadıysa bu alt sürece ne ad verilir? (OS)
+Paylaşılan bellek (shared memory) ile mesajlaşma (message passing) modelleri arasındaki hız ve işletim sistemi müdahalesi farkı nedir? (OS)
+Çoktan-bire (Many-to-One) iş parçacığı modelinin çok çekirdekli sistemlerdeki en büyük dezavantajı nedir? (OS)
+Amdahl Yasası'na göre bir uygulamanın %25'i seri (paralelleştirilemeyen) kısımdan oluşuyorsa, işlemci çekirdeği sayısını sonsuza çıkarsak bile elde edebileceğimiz maksimum hızlanma (speedup) kaçtır? (OS)
+Spinlock (döngüsel kilit) mekanizmasının tek işlemcili sistemlerde kullanılması neden verimsizdir? (OS)
