@@ -21,16 +21,32 @@ STEM_LENGTH = 5  # Türkçe ekler için kaba kök: kelimenin ilk 5 harfi (basit 
 LOW_CONFIDENCE = 0.82
 # Skoru bunun altındaki sonuçlar kullanıcıya gösterilmez (evaluate.py ve calibrate.py etkilenmez, ham sonucu kullanır).
 # shortcut: ölçüm: 0.80'de 36 doğru sonuçtan 2'si kayboldu, cevapsız soruların %41'inde liste boşaldı.
-# İngilizce sorular daha düşük skor aldığı için bunlardan bazı doğru sonuçlar da gizlenebilir.
 MIN_SCORE = 0.80
+# İngilizce sorular aynı Türkçe slaytlara ortalama 0.06 düşük skor alır (24 çeviri çiftiyle ölçüldü) ve
+# cevaplı/cevapsız skorları daha iç içedir. İngilizce soruda her iki eşik bu kadar aşağı kayar.
+# shortcut: 0.04, 24 cevaplı + 12 cevapsız İngilizce soruyla seçildi (calibrate.py); dil tespiti kaba bir
+# kelime listesi, diğer diller Türkçe sayılır. Başka dil desteklenecekse dil başına ayrı ölçüm gerekir.
+ENGLISH_OFFSET = 0.04
+ENGLISH_WORDS = {"the", "what", "how", "does", "is", "are", "why", "which", "when", "between", "of", "and",
+                 "can", "with", "from", "difference", "explain", "who", "where"}
 
 
-def visible(results: list[tuple[float, dict]]) -> list[tuple[float, dict]]:
-    return [r for r in results if r[0] >= MIN_SCORE]
+def is_english(query: str) -> bool:
+    if re.search("[çğıöşüÇĞİÖŞÜ]", query):  # Türkçe'ye özgü harf
+        return False
+    return any(w in ENGLISH_WORDS for w in re.findall(r"[a-z']+", query.lower()))
 
 
-def is_low_confidence(results: list[tuple[float, dict]]) -> bool:
-    return bool(results) and results[0][0] < LOW_CONFIDENCE
+def score_offset(query: str) -> float:
+    return ENGLISH_OFFSET if is_english(query) else 0.0
+
+
+def visible(results: list[tuple[float, dict]], offset: float = 0.0) -> list[tuple[float, dict]]:
+    return [r for r in results if r[0] >= MIN_SCORE - offset]
+
+
+def is_low_confidence(results: list[tuple[float, dict]], offset: float = 0.0) -> bool:
+    return bool(results) and results[0][0] < LOW_CONFIDENCE - offset
 
 
 def tokenize(text: str) -> list[str]:
@@ -108,14 +124,14 @@ def describe(rank: int, score: float, c: dict, score_word: str = "skor", page_wo
     return f"{rank}. {score_word} {score:.3f} | {c['pdf']} | {page_word} {pages}"
 
 
-def show(results: list[tuple[float, dict]]) -> None:
-    if results and not visible(results):
+def show(results: list[tuple[float, dict]], offset: float = 0.0) -> None:
+    if results and not visible(results, offset):
         print(f"\nSlaytlarda ilgili bir sonuç bulunamadı (en iyi skor {results[0][0]:.3f}, "
-              f"gösterim eşiği {MIN_SCORE}).")
+              f"gösterim eşiği {MIN_SCORE - offset:.2f}).")
         return
-    results = visible(results)
-    if is_low_confidence(results):
-        print(f"\nUyarı: en iyi skor {results[0][0]:.3f} < {LOW_CONFIDENCE}; "
+    results = visible(results, offset)
+    if is_low_confidence(results, offset):
+        print(f"\nUyarı: en iyi skor {results[0][0]:.3f} < {LOW_CONFIDENCE - offset:.2f}; "
               "bu sorunun cevabı slaytlarda olmayabilir. Sonuçlar yine de aşağıda.")
     for rank, (score, c) in enumerate(results, start=1):
         print(f"\n{describe(rank, score, c)}")
@@ -126,7 +142,8 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     model, embeddings, chunks = load()
     if len(sys.argv) > 1:
-        show(search(" ".join(sys.argv[1:]), model, embeddings, chunks))
+        query = " ".join(sys.argv[1:])
+        show(search(query, model, embeddings, chunks), score_offset(query))
         return
     while True:
         try:
@@ -135,7 +152,7 @@ def main() -> None:
             break
         if not query:
             break
-        show(search(query, model, embeddings, chunks))
+        show(search(query, model, embeddings, chunks), score_offset(query))
 
 
 if __name__ == "__main__":

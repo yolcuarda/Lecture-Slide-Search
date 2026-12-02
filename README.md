@@ -79,13 +79,16 @@ Model çok dillidir: Türkçe dışındaki kaynaklar ve farklı dilde sorular da
 .\.venv\Scripts\python.exe evaluate.py
 ```
 
-`eval_set.json` içindeki 43 soruyla, 11 PDF'lik kütüphanede alınan sonuç. Sorular iki gruptur: `temel` (slayt terimlerine yakın) ve `zor` (slayt terimlerini kullanmayan, İngilizce veya birkaç sayfaya yayılan sorular).
+`eval_set.json` içindeki 67 soruyla, 11 PDF'lik kütüphanede alınan sonuç. Sorular üç gruptur: `temel` (slayt terimlerine yakın), `zor` (slayt terimlerini kullanmayan, birkaç sayfaya yayılan veya İngilizce sorular) ve `en` (`temel` grubunun İngilizce çevirileri, aynı doğru sayfalarla).
 
 | Grup | Soru | Hit@1 | Hit@5 | MRR |
 |---|---|---|---|---|
 | temel | 24 | 0.67 | 0.96 | 0.79 |
 | zor | 19 | 0.58 | 0.68 | 0.62 |
-| hepsi | 43 | 0.63 | 0.84 | 0.71 |
+| en | 24 | 0.46 | 0.96 | 0.68 |
+| hepsi | 67 | 0.57 | 0.88 | 0.70 |
+
+`en` grubunda doğru sayfa ilk 5'e Türkçe kadar sık giriyor (0.96), ama 1. sıraya daha az çıkıyor (0.46; Türkçe 0.67). `hepsi` satırı aynı sayfaları iki dilde saydığı için `temel` kadar iyimser olabilir.
 
 Geçmiş (aynı 43 soru): ilk sürüm temel 0.58 / 0.83 / 0.71 ve zor 0.42 / 0.53 / 0.48 idi. Sırayla metin temizliği, birleştirme eşiği (50 → 30) ve hybrid arama eklendi; yalnız anlam aramasıyla son durum temel 0.79 / 0.92 / 0.86, zor 0.47 / 0.53 / 0.51 idi. Hybrid, zor sorularda Hit@5'i 0.53'ten 0.68'e çıkardı, ama Hit@1'i hafif düşürdü (0.65 → 0.63): doğru sayfa ilk 5'e daha sık giriyor, 1. sıraya her zaman çıkmıyor. BM25 ağırlığı (0.35) aynı sorular üzerinde 7 varyant denenerek seçildi; setler küçük olduğu için bu kazançları kesin sayma.
 
@@ -105,7 +108,7 @@ Get-ChildItem test_*.py | ForEach-Object { .\.venv\Scripts\python.exe $_.Name }
 ## Bilinen sınırlamalar
 
 - OCR yok: taranmış veya görsel olarak duran yazılar aranmaz.
-- Skor bir doğruluk yüzdesi değildir. Arayüz ve komut satırı iki eşik uygular (`search.py`): skoru **0.80'in altındaki sonuçlar gizlenir** (hiçbiri kalmazsa "ilgili sonuç bulunamadı" yazar), birinci sonuç **0.82'nin altındaysa** "cevap slaytlarda olmayabilir" uyarısı çıkar. Bu yüzden 5'ten az sonuç görebilirsin. Eşikler 43 cevaplı ve 22 cevapsız soruyla (`calibrate.py`, `eval_none.txt`) seçildi: 0.80'de cevabı olan 36 doğru sonuçtan 2'si gizlendi, cevabı olmayan soruların %41'inde liste boşaldı. 0.82'de cevabı olan soruların yaklaşık %12'si uyarı alır, cevabı olmayanların yaklaşık %91'i uyarı alır (0.81'de bu oranlar %2 ve %77; ayrım hybrid öncesi kadar keskin değil). İngilizce sorular genelde daha düşük skor alır, bu yüzden bazı doğru sonuçları gizlenebilir. `evaluate.py` ve `calibrate.py` bu kesimden etkilenmez, ham sonucu kullanır. Kütüphane veya model değişirse eşikleri `calibrate.py` ile yeniden kontrol et.
+- Skor bir doğruluk yüzdesi değildir. Arayüz ve komut satırı iki eşik uygular (`search.py`): skoru **0.80'in altındaki sonuçlar gizlenir** (hiçbiri kalmazsa "ilgili sonuç bulunamadı" yazar), birinci sonuç **0.82'nin altındaysa** "cevap slaytlarda olmayabilir" uyarısı çıkar. Bu yüzden 5'ten az sonuç görebilirsin. Eşikler `calibrate.py` ile (`eval_set.json`, `eval_none.txt`) dile göre ayrı ölçülür. **İngilizce sorular** aynı Türkçe slaytlara ortalama 0.06 düşük skor aldığı için sorunun İngilizce olduğu (kaba bir kelime listesiyle) anlaşılırsa eşikler 0.04 aşağı kayar (0.76 ve 0.78). Ölçüm: Türkçede 40 cevaplı sorunun 0'ı gizlenir, 4'ü uyarı alır; 20 cevapsızdan 11'inde liste boşalır, 18'i uyarı alır. İngilizcede 27 cevaplı sorunun 0'ı gizlenir, 2'si uyarı alır; 12 cevapsızdan 4'ünde liste boşalır, 8'i uyarı alır. İngilizcede cevaplı ve cevapsız skorlar daha iç içedir (AUC 0.93, Türkçe 0.98), yani uyarı orada daha az güvenilir. Başka dillerdeki sorular Türkçe sayılır. `evaluate.py` ve `calibrate.py` bu kesimden etkilenmez, ham sonucu kullanır. Kütüphane veya model değişirse eşikleri `calibrate.py` ile yeniden kontrol et.
 - Kelimeler boşluklardan sayıldığı için Çince ve Japonca gibi dillerde parçalama düzgün çalışmaz.
 - Alt yazı temizliği ve sembol çevirileri geliştirmede kullanılan slaytlara özeldir.
 - Formül, tablo ve şekil içeren sayfalarda metin dağınık olabilir; sayfa görüntüsüne bak.

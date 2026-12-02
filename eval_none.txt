@@ -27,3 +27,15 @@ REST API ile JSON nasıl kullanılır?
 SSH ile uzak sunucuya nasıl bağlanılır?
 What is a Docker container?
 How does quantum computing work?
+
+# İngilizce (cevabı slaytlarda olmayan)
+What is Kubernetes?
+How does RAID 5 work?
+Who won the 2018 World Cup?
+How do I make an omelette?
+How many bits is an IPv6 address?
+Explain backpropagation in neural networks.
+How does Bluetooth pairing work?
+What is blockchain?
+How do I connect to a server with SSH?
+What is the difference between a GPU and a CPU?
