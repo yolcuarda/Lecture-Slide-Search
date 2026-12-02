@@ -46,6 +46,18 @@ def is_garbled(text: str) -> bool:
     return any(w in TURKISH_ORPHANS for w in words) or (len(words) >= 10 and singles / len(words) >= 0.3)
 
 
+def is_heading(text: str) -> bool:
+    """Tek başına başlık satırı ("Kalıcı Olmayan HTTP (Non-Persistent HTTP)", "2. İstek-Cevap Etkileşimi"): en çok 12 kelime,
+    kelimelerin %70'i büyük harf/rakamla başlar, noktalama ile bitmez, ":" içermez ("Terim: tanım" cümleleri kalır).
+    3391 cümlenin 77'si (%2.3) bu yüzden elenir; örneklenenlerin çoğu gerçek başlıktı, 2-3 tanesi "RTT: 2 saniye" gibi veri satırıydı
+    (bu yüzden ":" içerenler korunur). Başlık + gövde birleşik satırlar bu kurala girmez (çoğu "Terim: tanım").
+    shortcut: Türkçe başlık yazımına göre kural, sayfa düzeni farklı slaytlarda yanlış eleyebilir."""
+    words = [w for w in text.split() if any(ch.isalpha() for ch in w)]
+    capitalized = sum(w.lstrip("(\"'“").upper()[:1] == w.lstrip("(\"'“")[:1] for w in words)
+    return (len(text.split()) <= 12 and bool(words) and capitalized / len(words) >= 0.7
+            and text[-1] not in ".!?:;" and ":" not in text)
+
+
 def page_units(raw: str) -> tuple[str, list[str]]:
     """(başlık, birimler): her madde bir birim, devam satırları eklenir; ilk maddeden önceki kısa satır başlıktır."""
     units, current, title, seen_bullet = [], "", "", False
@@ -65,7 +77,7 @@ def page_units(raw: str) -> tuple[str, list[str]]:
     for unit in units:  # uzun paragrafları (madde işaretsiz metinler) cümlelere böl; "1." gibi numaralarda bölünmez
         unit = " ".join(NOISE.sub("", unit).split())  # "Slayt – 101", "Bölüm 03 – Taşıma Katmanı" gibi işaretleri at
         sentences += re.split(r"(?<=[^\d\s][.!?])\s+", unit) if len(unit) > 300 else [unit]
-    return title, [s for s in sentences if len(s) >= MIN_SENTENCE_CHARS and not is_garbled(s)]  # kısa parçalar çoğunlukla başlık/gündem satırıdır
+    return title, [s for s in sentences if len(s) >= MIN_SENTENCE_CHARS and not is_garbled(s) and not is_heading(s)]  # kısa parçalar çoğunlukla başlık/gündem satırıdır
 
 
 def extract_answer(query: str, results: list[tuple[float, dict]], chunks: list[dict],

@@ -60,3 +60,9 @@ print("OK")
 assert answer.is_garbled("? pak t ana tar a a c ğ Devre Anahtarlama ile Paket Anahtarlama arasındaki temel fark")  # kopuk ğ
 assert answer.is_garbled("Define 4. 1 0 , 3. burst CPU next the for value p a b c d e")  # çok tek harf
 assert not answer.is_garbled("Uçlar öncelikle bir P2P ağına bağlanmalıdır ve n tane işlem düşünülür")  # normal cümle
+
+assert answer.is_heading("Kalıcı Olmayan HTTP (Non-Persistent HTTP)")
+assert answer.is_heading("2. İstek-Cevap (Request-Response) Etkileşimi")
+assert not answer.is_heading("Gerçek zamanlı öncelik aralığı: 0’dan 99’a")  # ":" içerir
+assert not answer.is_heading("Round Robin işlemi kesilir ve hazır kuyruğunun sonuna eklenir.")  # küçük harfle başlayan kelimeler, noktalı
+assert not answer.is_heading("Semaforlar süreç senkronizasyonunda ve çoklu iş parçacığında çok kullanışlıdır")  # çoğu küçük harf
