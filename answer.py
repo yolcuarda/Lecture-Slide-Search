@@ -76,10 +76,10 @@ def page_units(raw: str) -> tuple[str, list[str]]:
             seen_bullet, current = True, text[1:].strip()
         elif is_heading_line(text) and (not current or current[-1] in ".!?:)"):
             # Başlık satırı paragrafı böler ve metne karışmaz; ilk başlık sayfa başlığı olur (reranker bağlamı için)
-            if current and (seen_bullet or len(current) >= 90):
+            if current and not title and not seen_bullet and not units and len(current) < 90:
+                title = current  # başlıktan önceki kısa satır sayfa başlığıdır
+            elif current:
                 units.append(current)
-            elif current and not title:
-                title = current
             current = ""
             if not seen_bullet and not units:
                 title = f"{title} {text}".strip() if title else text
