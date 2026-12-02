@@ -169,7 +169,9 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
         if not units:
             return t["no_sentence"]
         escape = lambda text: re.sub(r"([\\`*_{}\[\]<>#+|~])", r"\\\1", text)  # PDF metni Markdown olarak yorumlanmasın
-        lines = [f"- {escape(text)} *({escape(pdf)}, {t['page']} {page})*" for text, pdf, page in units]
+        # "1. Problemi yok say" gibi numarayla başlayan cümle "- 1." olarak iç içe numaralı liste olmasın
+        unnumber = lambda text: re.sub(r"^(\d+)([.)])", r"\1\\\2", text)
+        lines = [f"- {unnumber(escape(text))} *({escape(pdf)}, {t['page']} {page})*" for text, pdf, page in units]
         return t["summary_title"] + "\n\n" + "\n".join(lines)
 
     def notice(found: list, lang: str, miss: float | None) -> str:
