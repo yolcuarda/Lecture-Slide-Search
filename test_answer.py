@@ -56,3 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert extract_answer("x", [(0.9, {"pdf": "yok.pdf", "first_page": 1, "last_page": 1, "text": ""})],
                           [{"text": "x"}], tmp) == []  # dosya yoksa boş, hata değil
 print("OK")
+
+assert answer.is_garbled("? pak t ana tar a a c ğ Devre Anahtarlama ile Paket Anahtarlama arasındaki temel fark")  # kopuk ğ
+assert answer.is_garbled("Define 4. 1 0 , 3. burst CPU next the for value p a b c d e")  # çok tek harf
+assert not answer.is_garbled("Uçlar öncelikle bir P2P ağına bağlanmalıdır ve n tane işlem düşünülür")  # normal cümle

@@ -34,6 +34,18 @@ def format_page_text(raw: str) -> str:
     return "\n".join(lines)
 
 
+TURKISH_ORPHANS = set("çğışöüÇĞŞÖÜİ")
+
+
+def is_garbled(text: str) -> bool:
+    """Bazı slaytların PDF metninde Türkçe harfler kopuk çıkar ("ç ğ c ğ Paket ana t"): tek başına duran ç/ğ/ş... harfi
+    ya da tek harflik kelimelerin çokluğu (bozuk formül) özet için güvenilmez. 3437 cümlenin 46'sı (%1.3) bu yüzden elenir.
+    shortcut: eşik (%30, en az 10 kelime) birkaç örneğe bakılarak seçildi; kısa bozuk cümleler elenmeyebilir."""
+    words = text.split()
+    singles = sum(len(w) == 1 and w.isalpha() for w in words)
+    return any(w in TURKISH_ORPHANS for w in words) or (len(words) >= 10 and singles / len(words) >= 0.3)
+
+
 def page_units(raw: str) -> tuple[str, list[str]]:
     """(başlık, birimler): her madde bir birim, devam satırları eklenir; ilk maddeden önceki kısa satır başlıktır."""
     units, current, title, seen_bullet = [], "", "", False
@@ -53,7 +65,7 @@ def page_units(raw: str) -> tuple[str, list[str]]:
     for unit in units:  # uzun paragrafları (madde işaretsiz metinler) cümlelere böl; "1." gibi numaralarda bölünmez
         unit = " ".join(NOISE.sub("", unit).split())  # "Slayt – 101", "Bölüm 03 – Taşıma Katmanı" gibi işaretleri at
         sentences += re.split(r"(?<=[^\d\s][.!?])\s+", unit) if len(unit) > 300 else [unit]
-    return title, [s for s in sentences if len(s) >= MIN_SENTENCE_CHARS]  # kısa parçalar çoğunlukla başlık/gündem satırıdır
+    return title, [s for s in sentences if len(s) >= MIN_SENTENCE_CHARS and not is_garbled(s)]  # kısa parçalar çoğunlukla başlık/gündem satırıdır
 
 
 def extract_answer(query: str, results: list[tuple[float, dict]], chunks: list[dict],
