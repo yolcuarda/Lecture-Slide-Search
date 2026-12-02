@@ -57,7 +57,7 @@ Fark (+0.02 / +0.01 / +0.04) güven aralıkları içinde, yani gürültüden ay�
 **Sınırlar:**
 - Sayfa seçimi çoğu soruda 2-3 sayfa verdiği (ders notları cevabı birkaç sayfaya yayıyor) için isabet iyimser olabilir.
 - Set küçük: 45 soruda Hit@5 alt sınırı 0.82; tek soru 2 puandan fazla oynatır.
-- Cevap sayfalarını kod asistanı seçti; bağımsız bir ikinci etiketleme yapılmadı.
+- Cevap sayfalarını kod asistanı seçti. 40 soru ayrıca geliştirici tarafından, asistanın sayfaları görülmeden etiketlendi (iki tur). Sayfa numaraları birçok soruda 1 sayfa farklı çıktığı için sayısal uyum oranı raporlanmadı.
 - Kalan 5 soru slaytlarda cevabı bulunamadığı için bu ölçüme girmedi.
 
 ## Tasarım kararları (deney günlüğü)
