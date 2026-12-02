@@ -4,11 +4,13 @@ A small app for question-based search over course slides (PDF). You type a quest
 
 There is no language model (LLM): the app does not write sentences, it only selects what is already on the slides, so it cannot make things up. The slides and queries are in Turkish; the UI is available in Turkish and English.
 
-![Example result: summary sentences and page list](assets/demo-sonuc.png)
+![Example result: summary sentences and page list](assets/demo-result.png)
 
 *When the question has no answer in the slides, the app stays silent:*
 
-![No-answer message](assets/demo-sonuc-yok.png)
+![No-answer message](assets/demo-no-answer.png)
+
+*Demo screenshots use an English paper, [Ragas (Es et al., arXiv:2309.15217, CC BY 4.0)](https://arxiv.org/abs/2309.15217), as the indexed document; the app works the same way on Turkish slides.*
 
 ## What it does
 
