@@ -45,6 +45,19 @@ py -3.11 -m venv .venv
 
 The second line is for NVIDIA GPUs; skip it if you have none (it runs on CPU but I did not test that). On first run two models are downloaded from Hugging Face: `intfloat/multilingual-e5-base` (~1.1 GB) and `BAAI/bge-reranker-v2-m3` (~2.3 GB), both Apache-2.0.
 
+## Quick try
+
+Try it without your own slides, using an English paper bundled in `examples/` ([Ragas, Es et al., arXiv:2309.15217](https://arxiv.org/abs/2309.15217), CC BY 4.0, 8 pages):
+
+```powershell
+mkdir pdfs
+copy examples\ragas.pdf pdfs\
+.\.venv\Scripts\python.exe build_index.py
+.\.venv\Scripts\python.exe app.py
+```
+
+Open `http://127.0.0.1:7860`, switch the interface to **EN** (top right) and ask, for example, *"How does Ragas measure faithfulness?"* (finds page 5) or *"How do I fine-tune a model with LoRA?"* (not in the paper, so the app says no relevant result is found).
+
 ## Usage
 
 ```powershell
