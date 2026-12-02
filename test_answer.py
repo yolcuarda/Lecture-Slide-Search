@@ -66,3 +66,8 @@ assert answer.is_heading("2. İstek-Cevap (Request-Response) Etkileşimi")
 assert not answer.is_heading("Gerçek zamanlı öncelik aralığı: 0’dan 99’a")  # ":" içerir
 assert not answer.is_heading("Round Robin işlemi kesilir ve hazır kuyruğunun sonuna eklenir.")  # küçük harfle başlayan kelimeler, noktalı
 assert not answer.is_heading("Semaforlar süreç senkronizasyonunda ve çoklu iş parçacığında çok kullanışlıdır")  # çoğu küçük harf
+
+_title, _units = page_units("Kalıcı Olmayan HTTP (Non-Persistent HTTP)\nİstemci cümlesi burada yer alır ve yeterince uzundur.\n"
+                            "İkinci Başlık Burada Yer Alır\nİkinci paragraf cümlesi de yeterince uzundur burada.")
+assert _units == ["İstemci cümlesi burada yer alır ve yeterince uzundur.", "İkinci paragraf cümlesi de yeterince uzundur burada."]
+assert _title.startswith("Kalıcı Olmayan HTTP")  # başlık birimlere karışmaz, sayfa başlığı olur

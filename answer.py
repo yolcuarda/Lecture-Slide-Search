@@ -58,6 +58,11 @@ def is_heading(text: str) -> bool:
             and text[-1] not in ".!?:;" and ":" not in text)
 
 
+def is_heading_line(text: str) -> bool:
+    """Sayfadaki tek bir satır başlık mı: kısa başlık biçimi ya da "Ders Notu:" / "Konu Başlığı:" etiketli satır."""
+    return is_heading(text) or text.startswith(("Ders Notu:", "Konu Başlığı:"))
+
+
 def page_units(raw: str) -> tuple[str, list[str]]:
     """(başlık, birimler): her madde bir birim, devam satırları eklenir; ilk maddeden önceki kısa satır başlıktır."""
     units, current, title, seen_bullet = [], "", "", False
@@ -69,6 +74,15 @@ def page_units(raw: str) -> tuple[str, list[str]]:
             elif current:
                 units.append(current)
             seen_bullet, current = True, text[1:].strip()
+        elif is_heading_line(text) and (not current or current[-1] in ".!?:)"):
+            # Başlık satırı paragrafı böler ve metne karışmaz; ilk başlık sayfa başlığı olur (reranker bağlamı için)
+            if current and (seen_bullet or len(current) >= 90):
+                units.append(current)
+            elif current and not title:
+                title = current
+            current = ""
+            if not seen_bullet and not units:
+                title = f"{title} {text}".strip() if title else text
         else:
             current = f"{current} {text}".strip()
     if current:
