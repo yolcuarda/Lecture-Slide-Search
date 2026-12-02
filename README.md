@@ -4,6 +4,32 @@ Ders slaytlarında (PDF) soruyla arama yapan küçük bir uygulama. Soruyu yazı
 
 Bu sürüm **retrieval** (ilgili metni bulma) yapar ve bulunan sayfalardan soruya en çok cevap veren **slayt cümlelerini** seçip kaynağıyla gösterir (özet çıkarma). Dil modeli (LLM) yoktur: cümleleri kendisi yazmaz, yalnızca slayttakileri seçer, bu yüzden uydurma riski yoktur.
 
+![Örnek sonuç: özet cümleleri ve sayfa listesi](assets/demo-sonuc.png)
+
+*Cevabı olmayan sorularda uygulama susar:*
+
+![Cevap yok mesajı](assets/demo-sonuc-yok.png)
+
+## Öne çıkanlar
+
+- **Hybrid arama + reranker:** anlam benzerliği ve kelime eşleşmesi (BM25) ile aday bulunur, bir cross-encoder (soruyla parçayı birlikte okuyan model) yeniden sıralar.
+- **"Cevap yok" diyebilir:** Slaytlarda olmayan sorularda sonuç göstermez ya da uyarı verir; eşikler cevaplı ve cevapsız sorularla ölçülerek seçildi.
+- **Türkçe karakter olmadan yazılan sorulara dayanıklı:** "kilitlenmeler nasil cozulur" gibi sorular slayt kelime dağarcığına bakılarak düzeltilir.
+- **Her karar ölçülmüş:** 75 soruluk değerlendirme seti, güven aralıklı sonuçlar ve elenen fikirleri de içeren [deney günlüğü](#tasarım-kararları-deney-günlüğü).
+- **PDF yükleme/kaldırma, TR/EN arayüz, sayfa görüntüsü** ve slayt cümlelerinden **özet çıkarma**.
+
+## Sonuçlar
+
+75 soruda, 11 PDF'lik kütüphanede; köşeli parantez içinde %95 güven aralığı:
+
+| Soru grubu | Soru | Hit@1 | Hit@5 | MRR |
+|---|---|---|---|---|
+| hepsi | 75 | 0.71 [0.60–0.80] | 0.92 [0.84–0.96] | 0.79 [0.71–0.86] |
+| zor (slayt terimlerinden uzak) | 19 | 0.53 [0.32–0.73] | 0.68 [0.46–0.85] | 0.59 [0.38–0.78] |
+| en (İngilizce) | 24 | 0.83 [0.64–0.93] | 1.00 [0.86–1.00] | 0.90 [0.81–0.98] |
+
+Hit@5: doğru sayfa ilk 5 sonuçta mı. Ayrıntılar, metrik açıklamaları ve **bu sayıların sınırları** aşağıdaki [Ölçüm](#ölçüm) bölümünde. Kısa uyarı: sorular küçük bir sette toplandı ve eşikler aynı sorularla seçildi, bu yüzden sayılar iyimser olabilir; bağımsız bir test seti ayrıca toplanmalı.
+
 ## Kurulum
 
 Windows ve Python 3.11 ile denendi. Komutlar proje klasöründe, PowerShell'de çalıştırılır.
@@ -86,11 +112,17 @@ Modeller çok dillidir: Türkçe dışındaki kaynaklar ve farklı dilde sorular
 
 | Grup | Soru | Hit@1 | Hit@5 | MRR |
 |---|---|---|---|---|
-| temel | 24 | 0.83 | 1.00 | 0.90 |
-| zor | 19 | 0.53 | 0.68 | 0.59 |
-| en | 24 | 0.83 | 1.00 | 0.90 |
-| benim (`eval_own.txt`) | 8 | 0.38 | 1.00 | 0.61 |
-| hepsi | 75 | 0.71 | 0.92 | 0.79 |
+| temel | 24 | 0.83 [0.64–0.93] | 1.00 [0.86–1.00] | 0.90 [0.80–0.98] |
+| zor | 19 | 0.53 [0.32–0.73] | 0.68 [0.46–0.85] | 0.59 [0.38–0.78] |
+| en | 24 | 0.83 [0.64–0.93] | 1.00 [0.86–1.00] | 0.90 [0.81–0.98] |
+| benim (`eval_own.txt`) | 8 | 0.38 [0.14–0.69] | 1.00 [0.68–1.00] | 0.61 [0.41–0.84] |
+| hepsi | 75 | 0.71 [0.60–0.80] | 0.92 [0.84–0.96] | 0.79 [0.71–0.86] |
+
+**Metrikler:**
+- **Hit@1 / Hit@5:** Doğru sayfayı içeren bir sonucun 1. sırada / ilk 5'te olduğu soruların oranı.
+- **MRR (Mean Reciprocal Rank):** Doğru sayfa kaçıncı sıradaysa `1 / sıra` puan (1. sıra 1, 2. sıra 0.5, 5. sıra 0.2, hiç yoksa 0) ve bunların ortalaması. Doğru sonuç ne kadar yukarıdaysa o kadar yüksek.
+- **Güven aralığı:** "Başka sorularla ölçseydik sonuç ne kadar değişirdi?" sorusunun cevabı. Hit@1 ve Hit@5 evet/hayır olduğu için **Wilson aralığı** (küçük sette ve tümü doğruyken de makul), MRR kesirli olduğu için **bootstrap** (sorular geri konarak 2000 kez yeniden çekilir, ortadaki %95) kullanılır. İki yöntemin aralıkları çakışıyorsa aradaki fark şans olabilir; `evaluate.py` aralıkları kendisi yazar.
+- **Aralıkların sınırı:** Yalnızca "soru seçimi şansa bağlı" belirsizliğini ölçer; soruları yazanın yanlılığını ve eşiklerin aynı sorularla seçilmesinin iyimserliğini düzeltmez. Bunun için bağımsız, ayarda hiç kullanılmamış bir test seti gerekir.
 
 `benim` grubu, Türkçe karakter kullanmadan ve slayt kelimelerine bakmadan yazılmış gerçek soruları içerir; bu yüzden diğer gruplardan daha zor çıkar (çoğu "neden var", "nasıl oluyor" gibi geniş sorular). 8 soruda tek soru 12 puan oynatır, bu satırı çok ciddiye alma.
 
@@ -114,7 +146,6 @@ Her adımda aynı soru setiyle ölçüp tek değişiklik yaptım. Sayılar Hit@1
 10. **Cevap üretme: LLM yerine özet çıkarma.** Üç seçenek değerlendirildi: yerel küçük model (Ollama; 8 GB ekran kartı belleğini embedding ve reranker ile paylaşırdı, Türkçe kalitesi orta, ek kurulum), bulut API (en iyi kalite ama soru ve slayt metni dışarı gider, ücretli) ve modelsiz özet çıkarma. **Modelsiz seçildi:** indirme yok, ücretsiz, uydurma riski yok, ama akıcı cevap yazmaz. Cümle seçimi mevcut reranker ile yapıldı. Başlık bağlamı olmadan kaynak sayfa doğruluğu %58–65'ti, başlıkla %69–78'e çıktı. Eşik 0 seçildi (aynı 75 cevaplı + 32 cevapsız soruyla). Projedeki kodla ölçüm: özet cevaplı soruların %60'ında (45/75) çıkıyor; çıkanlarda ilk cümlenin sayfası %84 (38/45), herhangi bir cümlenin sayfası %96 (43/45) doğru; cevapsız 32 sorunun hiçbirinde çıkmıyor. **Sınır:** cevabı birkaç maddeye yayılan "nasıl çalışır" soruları (ör. "Round robin zamanlama nasıl çalışır?") için çoğunlukla "net cümle bulunamadı" der, tek cümleyle cevaplanabilen tanım/neden sorularında iyi çalışır. İlk sürümde slayt işaretleri ("Slayt – 101") özete sızıyordu ve "1." numarası ayrı cümle sanılıyordu; ikisi de düzeltildi.
 
 - Kendi sorularını `eval_own.txt` dosyasına `Soru | PDF adı: sayfalar` biçiminde ekleyebilirsin (biçim dosyanın başında anlatılır). `evaluate.py` bunları da çalıştırır ve sonucunu ayrıca yazar.
-- **Hit@1 / Hit@5:** Doğru sayfayı içeren bir sonucun 1. sırada / ilk 5'te olduğu soruların oranı. **MRR:** İlk doğru sonucun sıra numarasının tersinin ortalaması.
 - Test seti belirli ders PDF'lerine göre yazıldı ve bu PDF'ler repoda yok. Kendi slaytların için soruları ve sayfa numaralarını değiştirmelisin.
 - Sorular slaytlar okunduktan sonra yazıldı. Set küçük (1 soru ≈ 2–4 puan) ve çok sayfalı parçalar daha kolay isabet alır. `zor` grubundaki bazı sorular belirsiz olabilir; soruları sonuca bakarak değiştirmedim.
 

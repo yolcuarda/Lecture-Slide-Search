@@ -1,5 +1,7 @@
 """eval_set.json ve eval_own.txt sorularıyla aramayı ölçer: python evaluate.py"""
 import json
+import math
+import random
 import sys
 
 from build_index import ROOT
@@ -48,13 +50,37 @@ def first_hit_rank(results: list[tuple[float, dict]], answers: dict[str, list[in
     return next((rank for rank, (_, c) in enumerate(results, start=1) if is_hit(c, answers)), None)
 
 
-def summarize(ranks: list[int | None]) -> dict[str, float]:
-    n = len(ranks)
+def per_question(ranks: list[int | None]) -> dict[str, list[float]]:
+    """Her soru için üç metriğin değeri; metrik bunların ortalamasıdır."""
     return {
-        "hit@1": sum(r == 1 for r in ranks) / n,
-        "hit@5": sum(r is not None and r <= 5 for r in ranks) / n,
-        "mrr": sum(1 / r for r in ranks if r) / n,  # doğru sonuç ne kadar üstteyse o kadar yüksek
+        "hit@1": [float(r == 1) for r in ranks],
+        "hit@5": [float(r is not None and r <= 5) for r in ranks],
+        "mrr": [1 / r if r else 0.0 for r in ranks],  # doğru sonuç ne kadar üstteyse o kadar yüksek
     }
+
+
+def summarize(ranks: list[int | None]) -> dict[str, float]:
+    return {name: sum(v) / len(v) for name, v in per_question(ranks).items()}
+
+
+def wilson_ci(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """Evet/hayır oranı (Hit@1, Hit@5) için %95 Wilson aralığı. Bootstrap hepsi doğruyken [1.00–1.00]'a çöker,
+    Wilson ise küçük sette ve 0/1 uçlarında da makul aralık verir (24/24 için alt sınır ≈ 0.86)."""
+    p = successes / n
+    denominator = 1 + z * z / n
+    center = (p + z * z / (2 * n)) / denominator
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denominator
+    return max(0.0, center - half), min(1.0, center + half)
+
+
+def bootstrap_ci(values: list[float], n_boot: int = 2000, seed: int = 0, level: float = 0.95) -> tuple[float, float]:
+    """Yüzdelik (percentile) bootstrap: sorular geri konarak yeniden çekilir, ortalamaların orta %level'i döner.
+    O(n_boot · n). Yalnızca soru seçiminin şansını ölçer; soruları yazanın yanlılığını ve ayar yanlılığını düzeltmez."""
+    rng = random.Random(seed)  # sabit tohum: aynı veriyle aynı aralık çıksın
+    n = len(values)
+    means = sorted(sum(rng.choices(values, k=n)) / n for _ in range(n_boot))
+    tail = (1 - level) / 2
+    return means[int(tail * n_boot)], means[int((1 - tail) * n_boot) - 1]
 
 
 def main() -> None:
@@ -85,10 +111,15 @@ def main() -> None:
         print(f"{status} sıra {rank!s:>4} | [{case['group']}] {case['q']}")
 
     def report(label: str, selected: list[int | None]) -> None:
-        m = summarize(selected)
-        print(f"{label}: {len(selected)} soru | Hit@1 {m['hit@1']:.2f} | Hit@5 {m['hit@5']:.2f} | MRR {m['mrr']:.2f}")
+        cells = []
+        for name, title in (("hit@1", "Hit@1"), ("hit@5", "Hit@5"), ("mrr", "MRR")):
+            values = per_question(selected)[name]
+            # Hit metrikleri evet/hayır olduğu için Wilson, MRR kesirli olduğu için bootstrap
+            low, high = bootstrap_ci(values) if name == "mrr" else wilson_ci(round(sum(values)), len(values))
+            cells.append(f"{title} {sum(values) / len(values):.2f} [{low:.2f}–{high:.2f}]")
+        print(f"{label}: {len(selected)} soru | " + " | ".join(cells))
 
-    print()
+    print("\n(köşeli parantez: %95 güven aralığı; Hit: Wilson, MRR: bootstrap)")
     for group in dict.fromkeys(case["group"] for case in cases):  # sıra korunur
         report(group, [r for r, case in zip(ranks, cases) if case["group"] == group])
     report("hepsi", ranks)  # "benim" grubu asıl güvenilir olanı: slaytlara bakmadan yazılan sorular
