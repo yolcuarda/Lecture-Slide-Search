@@ -130,6 +130,23 @@ Modeller çok dillidir: Türkçe dışındaki kaynaklar ve farklı dilde sorular
 
 Setler küçük (tek soru 1.5–4 puan oynatır) ve eşikler/ağırlıklar aynı sorularla seçildi; aşağıdaki kazançları kesin sayma. Tasarım adımları ve elenenler: aşağıdaki bölüm.
 
+### Bağımsız test seti (holdout)
+
+Sınıf arkadaşlarından toplanan 50 sorudan cevabı slaytlarda bulunan 45'i (`eval_holdout.txt`, yazım düzeltilmeden) tek seferlik ölçüldü. Cevap sayfaları slayt metninden elle bulundu, arama sonucuna bakılmadı; sayfa seçimi ölçümden önce commit'lendi. Ölçümden sonra eşik, ağırlık veya kod değiştirilmedi.
+
+| Grup | Soru | Hit@1 | Hit@5 | MRR |
+|---|---|---|---|---|
+| holdout | 45 | 0.73 [0.59–0.84] | 0.93 [0.82–0.98] | 0.83 [0.74–0.91] |
+| ayarlama seti (hepsi) | 75 | 0.71 [0.60–0.80] | 0.92 [0.84–0.96] | 0.79 [0.71–0.86] |
+
+Fark (+0.02 / +0.01 / +0.04) güven aralıkları içinde, yani gürültüden ayırt edilemez. Hit@5'te kaçan 3 soru: iş parçacıklarının paylaştığı kaynaklar (cevap metinsiz bir şekil slaytında), Client-Server ve P2P ölçeklenebilirliği, UDP'nin neden tercih edildiği. Bu soruların hiçbiri ayar için kullanılmadı.
+
+**Sınırlar:**
+- Sayfa seçimi çoğu soruda 2-3 sayfa verdiği (ders notları cevabı birkaç sayfaya yayıyor) için isabet iyimser olabilir.
+- Set küçük: 45 soruda Hit@5 alt sınırı 0.82; tek soru 2 puandan fazla oynatır.
+- Cevap sayfalarını sistemi geliştiren kişi seçti; bağımsız bir ikinci etiketleme yapılmadı.
+- Kalan 5 soru slaytlarda cevabı bulunamadığı için bu ölçüme girmedi.
+
 ## Tasarım kararları (deney günlüğü)
 
 Her adımda aynı soru setiyle ölçüp tek değişiklik yaptım. Sayılar Hit@1 / Hit@5 / MRR. Set 43 sorudan (`temel` + `zor`) 67 soruya büyüdü (`en` eklendi), bu yüzden ilk satırlar 43 soruyla, son satır 67 soruyla.
