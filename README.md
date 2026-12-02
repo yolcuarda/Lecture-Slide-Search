@@ -90,7 +90,19 @@ Modeller çok dillidir: Türkçe dışındaki kaynaklar ve farklı dilde sorular
 
 `hepsi` satırı aynı sayfaları iki dilde saydığı için `temel` kadar iyimser olabilir. `zor` grubunda reranker kazanç sağlamadı (reranker yalnızca adayları yeniden sıralar, doğru sayfa aday listesinde yoksa getiremez).
 
-Geçmiş: ilk sürüm (yalnız anlam araması, 43 soru) temel 0.58 / 0.83 / 0.71 ve zor 0.42 / 0.53 / 0.48 idi. Sırayla şunlar eklendi: metin temizliği, birleştirme eşiği (50 → 30), hybrid arama (BM25) ve reranker. Hybrid, zor sorularda Hit@5'i 0.53'ten 0.68'e çıkardı; reranker ise 1. sıra isabetini artırdı (hepsi için Hit@1 0.57 → 0.75, MRR 0.70 → 0.81; İngilizce sorularda Hit@1 0.46 → 0.83). BM25 ağırlığı (0.35) aynı sorular üzerinde 7 varyant denenerek seçildi; reranker'da 20 aday kullanıldı (30'da ölçüm değişmedi). Setler küçük olduğu için bu kazançları kesin sayma; reranker bir `zor` sorunun sırasını kötüleştirdi (1 → 9).
+Setler küçük (tek soru 1.5–4 puan oynatır) ve eşikler/ağırlıklar aynı sorularla seçildi; aşağıdaki kazançları kesin sayma. Tasarım adımları ve elenenler: aşağıdaki bölüm.
+
+## Tasarım kararları (deney günlüğü)
+
+Her adımda aynı soru setiyle ölçüp tek değişiklik yaptım. Sayılar Hit@1 / Hit@5 / MRR. Set 43 sorudan (`temel` + `zor`) 67 soruya büyüdü (`en` eklendi), bu yüzden ilk satırlar 43 soruyla, son satır 67 soruyla.
+
+1. **Başlangıç: yalnız bi-encoder.** Soru ve parça `multilingual-e5-base` ile ayrı ayrı vektöre çevrilip cosine similarity ile karşılaştırıldı. `temel` 0.58 / 0.83 / 0.71, `zor` 0.42 / 0.53 / 0.48. Skorlar dar bir aralığa sıkışıyordu: cevaplı sorular 0.78–0.89, cevabı slaytlarda olmayan sorular 0.74–0.82. "Cevap yok" demek için güvenilir bir eşik bulunamadı.
+2. **Metin temizliği** (sembol kodları, "Slayt 34" gibi işaretler): 43 soruda Hit@1 0.51 → 0.60, Hit@5 0.70 → 0.72. Küçük ama ucuz.
+3. **Birleştirme eşiği 50 → 30 kelime:** Hit@1 0.60 → 0.65, MRR 0.67 → 0.70. 80 ve 120 kelime daha yüksek Hit@5 verdi ama parçalar 2–3 sayfa kapsayıp ölçümü şişirdiği için **elendi**.
+4. **Hybrid arama (BM25 + anlam, ağırlık 0.35):** `zor` sorularda Hit@5 0.53 → 0.68, 43 soruda Hit@5 0.74 → 0.84; Hit@1 hafif düştü (0.65 → 0.63). 7 varyant denendi, ağırlık seçimi kesin değil.
+5. **Skor sorunu ve geçici çözümler:** Cevabı olmayan soruda bile 5 sonuç dönüyordu. Eşik denendi (anlam skoru 0.80 / 0.82), ama İngilizce sorular aynı slaytlara ortalama 0.06 düşük skor aldığı için doğru sonuçlar gizleniyordu. Sorguya göre normalleştirme (z-skor) **işe yaramadı** ve elendi; dile göre eşik kaydırma (−0.04) geçici bir yama olarak eklendi, sonra kaldırıldı.
+6. **Cross-encoder (reranker) kararı.** Bi-encoder soru ve parçayı ayrı kodladığı için "konuları benziyor mu?" sorusunu cevaplıyor, "bu parça soruyu cevaplıyor mu?" sorusunu değil; skor aralığı dar kalıyor ve dile bağımlı. Cross-encoder soruyla parçayı birlikte okuyup doğrudan ilgililik puanı verir. İlk 20 aday üzerinde `BAAI/bge-reranker-v2-m3` denendi (diğer aday `mmarco-mMiniLM`, eğitim dilleri arasında Türkçe olduğunu doğrulayamadığım için denenmedi): 67 soruda Hit@1 0.57 → **0.75**, Hit@5 0.88 → 0.90, MRR 0.70 → 0.81; İngilizce sorularda Hit@1 0.46 → 0.83. Cevaplı/cevapsız ayrımı (AUC) Türkçe 0.98 ve İngilizce 0.93'ten her ikisinde 0.99'a çıktı ve skor dilden bağımsız çalıştı, bu yüzden dil yaması silindi. Sıra birleştirme (RRF) ile birlikte kullanmak reranker'ı tek başına kullanmaktan daha kötüydü. **Bedeller:** ek 2.3 GB model, soru başına yaklaşık yarım saniye (GPU, fp16), bir `zor` sorunun sırası kötüleşti (1 → 9).
+7. **Reranker'ın çözmediği:** `zor` sorularda Hit@5 hiç değişmedi (0.68). Reranker yalnızca aday listesini yeniden sıralar; doğru sayfa ilk 20 adayda yoksa getiremez. Bir sonraki adım aday üretimini (daha iyi chunking, sorgu genişletme) iyileştirmek olurdu.
 
 - Kendi sorularını `eval_own.txt` dosyasına `Soru | PDF adı: sayfalar` biçiminde ekleyebilirsin (biçim dosyanın başında anlatılır). `evaluate.py` bunları da çalıştırır ve sonucunu ayrıca yazar.
 - **Hit@1 / Hit@5:** Doğru sayfayı içeren bir sonucun 1. sırada / ilk 5'te olduğu soruların oranı. **MRR:** İlk doğru sonucun sıra numarasının tersinin ortalaması.
