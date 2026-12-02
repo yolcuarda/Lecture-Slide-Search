@@ -1,12 +1,14 @@
 """Gradio arayüzü: python app.py -> http://127.0.0.1:7860"""
 import html
+import re
 from functools import partial
 from pathlib import Path
 
 import gradio as gr
 import pymupdf
 
-from build_index import BULLETS, FOOTER, INDEX_PATH, MODEL_NAME, PDF_DIR, SYMBOLS, add_pdf, remove_pdf
+from answer import extract_answer, format_page_text  # format_page_text: testler bu adla da içe aktarır
+from build_index import INDEX_PATH, MODEL_NAME, PDF_DIR, add_pdf, remove_pdf
 from search import LOW_CONFIDENCE, MIN_SCORE, describe, is_low_confidence, load, search, visible
 
 DPI = 110
@@ -47,6 +49,8 @@ TEXTS = {
         "close": "Kapat",
         "low_confidence": "⚠️ **Bu sorunun cevabı slaytlarda olmayabilir.** En iyi sonucun skoru {:.3f}, "
                           "uyarı eşiği {:.2f}. Sonuçlar yine de aşağıda; kontrol et.",
+        "summary_title": "**Cevabı en çok içeren slayt cümleleri:**",
+        "no_sentence": "*Net bir cümle bulunamadı; aşağıdaki sayfalara bak.*",
         "no_results": "🚫 **Slaytlarda ilgili bir sonuç bulunamadı.** En iyi skor {:.3f}, "
                       "gösterim eşiği {:.2f}; bunun altındaki sonuçlar gizlenir.",
     },
@@ -67,27 +71,12 @@ TEXTS = {
         "close": "Close",
         "low_confidence": "⚠️ **The answer may not be in the slides.** The best result scored {:.3f}, "
                           "below the warning threshold of {:.2f}. Results are shown below anyway; please check.",
+        "summary_title": "**Slide sentences that best answer the question:**",
+        "no_sentence": "*No clear sentence found; see the pages below.*",
         "no_results": "🚫 **No relevant result found in the slides.** The best score was {:.3f}, "
                       "below the display threshold of {:.2f}; results under it are hidden.",
     },
 }
-
-def format_page_text(raw: str) -> str:
-    """Yalnızca ekran için: satırları korur, tek kalan madde işaretini alttaki satırla birleştirir."""
-    lines, bullet = [], ""
-    for line in FOOTER.sub("", raw).translate(BULLETS | SYMBOLS).splitlines():
-        line = line.strip()
-        if line in {"•", "◦", "▸"}:
-            bullet = line
-        elif line:
-            if bullet:
-                line = f"{bullet} {line}"
-            elif line[0] in "•◦▸":
-                line = f"{line[0]} {line[1:].lstrip()}"
-            lines.append("   " + line if line[0] in "◦▸" else line)  # alt maddeler içeride
-            bullet = ""
-    return "\n".join(lines)
-
 
 def pdf_path(chunk: dict, pdf_dir, lang: str = "tr"):
     path = pdf_dir / chunk["pdf"]
@@ -142,7 +131,7 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
             name, moved.name if moved else "")
         # ekrandaki sonuçlar kaldırılan PDF'e işaret edebilir, temizlenir
         return (version + 1, library_update(lang), message,
-                gr.Radio(choices=[], value=None), [], "", gr.update(value=None), "", None)
+                gr.Radio(choices=[], value=None), [], "", gr.update(value=None), "", None, "", None)
 
     def upload(files: list[str] | None, version: int, lang: str):
         if not files:
@@ -163,12 +152,24 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
         embeddings, chunks = library["data"]
         if not query.strip() or not chunks:
             gr.Warning(TEXTS[lang]["add_first" if not chunks else "ask_first"])
-            return (gr.skip(),) * 6  # eski sonuçlar ekranda kalır
+            return (gr.skip(),) * 8  # eski sonuçlar ekranda kalır
         results = search(query.strip(), model, embeddings, chunks)
         found = visible(results)
         miss = None if found else results[0][0]  # hiç sonuç kalmadıysa en iyi ham skor
+        # özet yalnızca güvenilir sonuçta: düşük skorda cümle seçmek yanıltıcı olur
+        units = extract_answer(query.strip(), found, chunks, pdf_dir) if found and not is_low_confidence(found) else None
         return (result_list(found, 0, lang), found, *open_result(0, found, lang),
-                notice(found, lang, miss), miss)
+                notice(found, lang, miss), miss, summary_text(units, lang), units)
+
+    def summary_text(units: list | None, lang: str) -> str:
+        if units is None:
+            return ""
+        t = TEXTS[lang]
+        if not units:
+            return t["no_sentence"]
+        escape = lambda text: re.sub(r"([\\`*_{}\[\]<>#+|~])", r"\\\1", text)  # PDF metni Markdown olarak yorumlanmasın
+        lines = [f"- {escape(text)} *({escape(pdf)}, {t['page']} {page})*" for text, pdf, page in units]
+        return t["summary_title"] + "\n\n" + "\n".join(lines)
 
     def notice(found: list, lang: str, miss: float | None) -> str:
         if miss is not None:
@@ -190,7 +191,7 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
         chunk = found[i][1]
         return read_text(chunk, pdf_dir, lang), render_pages(chunk, pdf_dir, lang)
 
-    def change_language(lang: str, found: list, selected: int | None, miss: float | None):
+    def change_language(lang: str, found: list, selected: int | None, miss: float | None, units: list | None):
         t = TEXTS[lang]
         if found:  # ekrandaki sonuçlar da yeni dile geçer, seçim korunur
             result_update = result_list(found, selected, lang)
@@ -203,12 +204,13 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                 gr.update(label=t["files"]), gr.update(value=t["add_button"]), "",
                 gr.update(label=t["question"], placeholder=t["placeholder"]), gr.update(value=t["search"]),
                 result_update, gr.update(label=t["page_text"]), text_update, pages_update,
-                gr.update(value=t["close"]), notice(found, lang, miss))
+                gr.update(value=t["close"]), notice(found, lang, miss), summary_text(units, lang))
 
     t = TEXTS["tr"]  # açılış dili
     with gr.Blocks(title="ders-rag", analytics_enabled=False) as ui:
         found = gr.State([])  # her kullanıcının kendi son sonuçları: (skor, parça)
         miss = gr.State(None)  # son aramada eşik altında kalan en iyi skor; sonuç gösterildiyse None
+        answer = gr.State(None)  # son aramanın özet cümleleri [(cümle, pdf, sayfa)]; özet çıkarılmadıysa None
         language = gr.Radio([("TR", "tr"), ("EN", "en")], value="tr", show_label=False,
                             container=False, elem_id="language")
         version = gr.State(0)  # kütüphane değişince PDF listesi yeniden çizilir
@@ -230,7 +232,7 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                     # ekleme ile aynı kuyruk: kütüphaneyi aynı anda iki işlem değiştiremez
                     delete.click(partial(remove, name), [version, language],
                                  [version, library_button, library_status, results, found, text, pages,
-                                  warning, miss],
+                                  warning, miss, summary, answer],
                                  concurrency_id="library", key=f"remove-{name}")
 
         library_button.click(lambda: gr.update(visible=True), None, overlay)
@@ -250,6 +252,7 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
         with gr.Row():
             with gr.Column(scale=1, min_width=300):
                 warning = gr.Markdown()  # düşük skor uyarısı
+                summary = gr.Markdown()  # en çok cevap veren slayt cümleleri
                 results = gr.Radio(label=t["results"], choices=[])
                 with gr.Accordion(t["page_text"], open=False) as text_section:
                     text = gr.Textbox(show_label=False, lines=15, max_lines=25, interactive=False)
@@ -257,12 +260,12 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                 pages = gr.Gallery(label=t["page_image"], columns=1, height=800, object_fit="contain")
 
         gr.on([button.click, query.submit], run_search, [query, language],
-              [results, found, text, pages, warning, miss])
+              [results, found, text, pages, warning, miss, summary, answer])
         # .input yalnızca kullanıcı tıklayınca tetiklenir; arama sonrası çift çizim olmaz
         results.input(open_result, [results, found, language], [text, pages])
-        language.input(change_language, [language, found, results, miss],
+        language.input(change_language, [language, found, results, miss, answer],
                        [library_button, library_status, add_section, files, add_button, status, query, button,
-                        results, text_section, text, pages, close_button, warning])
+                        results, text_section, text, pages, close_button, warning, summary])
     return ui
 
 

@@ -167,7 +167,7 @@ def describe(rank: int, score: float, c: dict, score_word: str = "skor", page_wo
     return f"{rank}. {score_word} {score:.3f} | {c['pdf']} | {page_word} {pages}"
 
 
-def show(results: list[tuple[float, dict]]) -> None:
+def show(query: str, results: list[tuple[float, dict]], chunks: list[dict]) -> None:
     if results and not visible(results):
         print(f"\nSlaytlarda ilgili bir sonuç bulunamadı (en iyi skor {results[0][0]:.3f}, "
               f"gösterim eşiği {MIN_SCORE:.2f}).")
@@ -176,6 +176,13 @@ def show(results: list[tuple[float, dict]]) -> None:
     if is_low_confidence(results):
         print(f"\nUyarı: en iyi skor {results[0][0]:.3f} < {LOW_CONFIDENCE:.2f}; "
               "bu sorunun cevabı slaytlarda olmayabilir. Sonuçlar yine de aşağıda.")
+    elif results:  # düşük skorda cümle seçmek yanıltıcı olur
+        from answer import extract_answer  # answer.py bu dosyayı içe aktarır, döngü olmasın diye burada
+
+        units = extract_answer(query, results, chunks)
+        print("\nCevabı en çok içeren slayt cümleleri:" if units else "\nNet bir cümle bulunamadı; aşağıdaki sayfalara bak.")
+        for text, pdf, page in units:
+            print(f"  - {text} ({pdf}, sayfa {page})")
     for rank, (score, c) in enumerate(results, start=1):
         print(f"\n{describe(rank, score, c)}")
         print(f"   {c['text'][:250]}")
@@ -185,7 +192,8 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     model, embeddings, chunks = load()
     if len(sys.argv) > 1:
-        show(search(" ".join(sys.argv[1:]), model, embeddings, chunks))
+        query = " ".join(sys.argv[1:])
+        show(query, search(query, model, embeddings, chunks), chunks)
         return
     while True:
         try:
@@ -194,7 +202,7 @@ def main() -> None:
             break
         if not query:
             break
-        show(search(query, model, embeddings, chunks))
+        show(query, search(query, model, embeddings, chunks), chunks)
 
 
 if __name__ == "__main__":
