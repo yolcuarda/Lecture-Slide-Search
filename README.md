@@ -29,7 +29,7 @@ Doğru sayfanın ilk 5 sonuçta olma oranı (Hit@5), köşeli parantez %95 güve
 
 Holdout, ayarda hiç kullanılmayan, sınıf arkadaşlarından toplanmış sorulardır; tek seferlik ölçüldü ve sonra hiçbir şey değiştirilmedi. Ayarlama setiyle fark güven aralıkları içinde.
 
-**Sınırlar:** setler küçük; holdout'ta cevap sayfaları 2-3 sayfa olarak seçildiği için isabet iyimser olabilir; sayfaları geliştiren kişi etiketledi. Metrik tanımları, yöntem ve tüm sayılar: [DESIGN.md](DESIGN.md#ölçüm).
+**Sınırlar:** setler küçük; holdout'ta cevap sayfaları 2-3 sayfa olarak seçildiği için isabet iyimser olabilir; cevap sayfalarını kod asistanı slayt metninden buldu, ikinci bir etiketleme yok. Metrik tanımları, yöntem ve tüm sayılar: [DESIGN.md](DESIGN.md#ölçüm).
 
 ## Kurulum
 
@@ -92,3 +92,7 @@ Get-ChildItem test_*.py | ForEach-Object { .\.venv\Scripts\python.exe $_.Name }
 - Uygulama yerel kullanım içindir; tek ortak kütüphane vardır. PDF'ler ve `index.pt` (slayt metni) `.gitignore` ile repo dışındadır, kendi slaytların için soru setini değiştirmen gerekir.
 
 Tüm sınırlamalar, eşik ölçümleri ve deney günlüğü (elenen fikirler dahil): [DESIGN.md](DESIGN.md).
+
+## Geliştirme
+
+Bu proje bir kod asistanıyla birlikte geliştirildi. İskelet fikir benden: neyin ölçüleceğine, hangi yöntemin elendiğine ve LLM yerine özet çıkarma tercihine ben karar verdim. Kod yazımı, deney betikleri ve README taslağı gibi işlerde asistandan yardım aldım. Ölçümlerin hepsi kendi makinemde çalıştırıldı.

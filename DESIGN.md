@@ -45,7 +45,7 @@ Setler küçük (tek soru 1.5–4 puan oynatır) ve eşikler/ağırlıklar aynı
 
 ### Bağımsız test seti (holdout)
 
-Sınıf arkadaşlarından toplanan 50 sorudan cevabı slaytlarda bulunan 45'i (`eval_holdout.txt`, yazım düzeltilmeden) tek seferlik ölçüldü. Cevap sayfaları slayt metninden elle bulundu, arama sonucuna bakılmadı; sayfa seçimi ölçümden önce commit'lendi. Ölçümden sonra eşik, ağırlık veya kod değiştirilmedi.
+Sınıf arkadaşlarından toplanan 50 sorudan cevabı slaytlarda bulunan 45'i (`eval_holdout.txt`, yazım düzeltilmeden) tek seferlik ölçüldü. Cevap sayfaları kod asistanı tarafından slayt metninden bulundu (soruların kendisi arkadaşlardan geldi), arama sonucuna bakılmadı; sayfa seçimi ölçümden önce commit'lendi. Ölçümden sonra eşik, ağırlık veya kod değiştirilmedi.
 
 | Grup | Soru | Hit@1 | Hit@5 | MRR |
 |---|---|---|---|---|
@@ -57,7 +57,7 @@ Fark (+0.02 / +0.01 / +0.04) güven aralıkları içinde, yani gürültüden ay�
 **Sınırlar:**
 - Sayfa seçimi çoğu soruda 2-3 sayfa verdiği (ders notları cevabı birkaç sayfaya yayıyor) için isabet iyimser olabilir.
 - Set küçük: 45 soruda Hit@5 alt sınırı 0.82; tek soru 2 puandan fazla oynatır.
-- Cevap sayfalarını sistemi geliştiren kişi seçti; bağımsız bir ikinci etiketleme yapılmadı.
+- Cevap sayfalarını kod asistanı seçti; bağımsız bir ikinci etiketleme yapılmadı.
 - Kalan 5 soru slaytlarda cevabı bulunamadığı için bu ölçüme girmedi.
 
 ## Tasarım kararları (deney günlüğü)
