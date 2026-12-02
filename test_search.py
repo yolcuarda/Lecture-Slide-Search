@@ -63,3 +63,9 @@ assert abs(ranked[0][0] - 1 / (1 + math.exp(-3.0))) < 1e-9 and abs(ranked[1][0] 
 assert ranked[2][0] == 0.0  # aday dışı: yalnızca sıra için, skor 0
 assert [c["first_page"] for _, c in search.search("zzz", FakeModel(), embeddings, library, k=1)] == [2]
 print("OK")
+
+slide = "semafor tamsayı değişken acquire release iki standard işlem meşgul bekleme gerektirmeyen senkronizasyon aracı"
+dup = [(0.9, {"pdf": "a.pdf", "text": slide}), (0.8, {"pdf": "b.pdf", "text": slide + " fazladan"}),
+       (0.7, {"pdf": "a.pdf", "text": slide}), (0.6, {"pdf": "b.pdf", "text": "kilitlenme dört şart karşılıklı dışlama"})]
+assert [s for s, _ in search.unique(dup)] == [0.9, 0.7, 0.6]  # başka PDF'teki kopya elenir, aynı PDF'teki (zaten top_pages'te) ve farklı slayt kalır
+assert len(search.unique(dup, k=1)) == 1

@@ -9,7 +9,7 @@ import pymupdf
 
 from answer import extract_answer, format_page_text  # format_page_text: testler bu adla da içe aktarır
 from build_index import INDEX_PATH, MODEL_NAME, PDF_DIR, add_pdf, remove_pdf
-from search import LOW_CONFIDENCE, MIN_SCORE, describe, is_low_confidence, load, search, visible
+from search import DISPLAY_POOL, LOW_CONFIDENCE, MIN_SCORE, describe, is_low_confidence, load, search, unique, visible
 
 DPI = 110
 
@@ -22,6 +22,7 @@ CSS = """
   background: var(--body-background-fill); border: 1px solid var(--border-color-primary); }
 #library-dialog > * { flex-shrink: 0; }
 #library-close { align-self: flex-end; width: auto; }
+.toast-wrap { top: auto !important; bottom: 16px; }  /* uyarı kutusu sağ üstteki dil seçeneğini kapatmasın */
 """
 # pencere Esc tuşuyla da kapansın
 HEAD = """<script>
@@ -153,8 +154,8 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
         if not query.strip() or not chunks:
             gr.Warning(TEXTS[lang]["add_first" if not chunks else "ask_first"])
             return (gr.skip(),) * 8  # eski sonuçlar ekranda kalır
-        results = search(query.strip(), model, embeddings, chunks)
-        found = visible(results)
+        results = search(query.strip(), model, embeddings, chunks, k=DISPLAY_POOL)
+        found = unique(visible(results))
         miss = None if found else results[0][0]  # hiç sonuç kalmadıysa en iyi ham skor
         # özet yalnızca güvenilir sonuçta: düşük skorda cümle seçmek yanıltıcı olur
         units = extract_answer(query.strip(), found, chunks, pdf_dir) if found and not is_low_confidence(found) else None

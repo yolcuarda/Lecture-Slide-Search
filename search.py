@@ -32,6 +32,25 @@ def visible(results: list[tuple[float, dict]]) -> list[tuple[float, dict]]:
     return [r for r in results if r[0] >= MIN_SCORE]
 
 
+DISPLAY_POOL = 15  # kopyalar elenince TOP_K sonuç kalsın diye ekranda bundan fazla aday çekilir
+DUPLICATE_OVERLAP = 0.9  # küçük parçanın kelimelerinin bu oranı başka PDF'teki sonuçta varsa kopya sayılır
+
+
+def unique(results: list[tuple[float, dict]], k: int = TOP_K) -> list[tuple[float, dict]]:
+    """Başka bir PDF'teki aynı slaytı (ders6/ders7) eler, skoru yüksek olan kalır; ilk k sonucu döndürür.
+    Yalnızca gösterim içindir: evaluate.py ve calibrate.py ham sonucu kullanır.
+    shortcut: kelime kümesi örtüşmesi, O(k² · kelime); biçimi farklı aynı slayt kopya sayılmayabilir."""
+    kept, sets = [], []
+    for score, c in results:
+        words = set(tokenize(c["text"]))
+        if not any(c["pdf"] != other["pdf"] and min(len(words), len(w)) >= 8
+                   and len(words & w) / min(len(words), len(w)) >= DUPLICATE_OVERLAP
+                   for (_, other), w in zip(kept, sets)):
+            kept.append((score, c))
+            sets.append(words)
+    return kept[:k]
+
+
 def is_low_confidence(results: list[tuple[float, dict]]) -> bool:
     return bool(results) and results[0][0] < LOW_CONFIDENCE
 
@@ -172,7 +191,7 @@ def show(query: str, results: list[tuple[float, dict]], chunks: list[dict]) -> N
         print(f"\nSlaytlarda ilgili bir sonuç bulunamadı (en iyi skor {results[0][0]:.3f}, "
               f"gösterim eşiği {MIN_SCORE:.2f}).")
         return
-    results = visible(results)
+    results = unique(visible(results))
     if is_low_confidence(results):
         print(f"\nUyarı: en iyi skor {results[0][0]:.3f} < {LOW_CONFIDENCE:.2f}; "
               "bu sorunun cevabı slaytlarda olmayabilir. Sonuçlar yine de aşağıda.")
@@ -193,7 +212,7 @@ def main() -> None:
     model, embeddings, chunks = load()
     if len(sys.argv) > 1:
         query = " ".join(sys.argv[1:])
-        show(query, search(query, model, embeddings, chunks), chunks)
+        show(query, search(query, model, embeddings, chunks, k=DISPLAY_POOL), chunks)
         return
     while True:
         try:
@@ -202,7 +221,7 @@ def main() -> None:
             break
         if not query:
             break
-        show(query, search(query, model, embeddings, chunks), chunks)
+        show(query, search(query, model, embeddings, chunks, k=DISPLAY_POOL), chunks)
 
 
 if __name__ == "__main__":
