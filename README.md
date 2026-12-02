@@ -1,4 +1,4 @@
-# ders-rag
+# lecture-slide-search
 
 A small app for question-based search over course slides (PDF). You type a question and it shows the 5 most relevant pages with score, PDF name and a page image. It also picks the **slide sentences** that best answer the question from the retrieved pages and shows them with their source.
 

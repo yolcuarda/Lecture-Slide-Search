@@ -210,7 +210,7 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                 gr.update(value=t["close"]), notice(found, lang, miss), summary_text(units, lang))
 
     t = TEXTS["tr"]  # açılış dili
-    with gr.Blocks(title="ders-rag", analytics_enabled=False) as ui:
+    with gr.Blocks(title="lecture-slide-search", analytics_enabled=False) as ui:
         found = gr.State([])  # her kullanıcının kendi son sonuçları: (skor, parça)
         miss = gr.State(None)  # son aramada eşik altında kalan en iyi skor; sonuç gösterildiyse None
         answer = gr.State(None)  # son aramanın özet cümleleri [(cümle, pdf, sayfa)]; özet çıkarılmadıysa None
