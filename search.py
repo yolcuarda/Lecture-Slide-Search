@@ -17,7 +17,8 @@ STEM_LENGTH = 5  # Türkçe ekler için kaba kök: kelimenin ilk 5 harfi (basit 
 # Son sıralama: ilk RERANK_CANDIDATES aday, soruyla birlikte okuyan bir reranker (cross-encoder) ile yeniden
 # sıralanır. Ekranda ve eşiklerde onun skoru (0–1 arası olasılık) kullanılır; dilden bağımsız çalışır.
 RERANK_MODEL = "BAAI/bge-reranker-v2-m3"  # ~2.3 GB, ilk kullanımda Hugging Face'ten iner
-RERANK_CANDIDATES = 20  # artırmak yavaşlatır; 30'da ölçüm değişmedi
+# shortcut: 20/30/50/80/120 denendi: 30'da +1 soru, 50–120'de ek kazanç yok (daha çok rakip, bazı sorular kötüleşiyor)
+RERANK_CANDIDATES = 30
 # Birinci sonucun skoru bunun altındaysa "cevap slaytlarda olmayabilir" uyarısı verilir.
 # shortcut: eşik 67 cevaplı ve 32 cevapsız soruyla (calibrate.py) seçildi; sonuçları gizlemez, yalnızca uyarır.
 # PDF'ler veya model değişirse calibrate.py ile yeniden kontrol et.
@@ -153,7 +154,7 @@ def search(query: str, model, embeddings: torch.Tensor, chunks: list[dict],
     mixed = (1 - HYBRID_WEIGHT) * minmax(dense) + HYBRID_WEIGHT * minmax(lexical)
     ranked = top_pages(mixed, chunks, max(k, RERANK_CANDIDATES))
     head, rest = ranked[:RERANK_CANDIDATES], ranked[RERANK_CANDIDATES:]
-    logits = get_reranker().predict([(query, c["text"]) for _, c in head], batch_size=8,
+    logits = get_reranker().predict([(query, c["text"]) for _, c in head], batch_size=16,
                                     activation_fn=torch.nn.Identity(), show_progress_bar=False)
     reranked = sorted(((1 / (1 + math.exp(-float(x))), c) for x, (_, c) in zip(logits, head)),
                       key=lambda r: -r[0])
