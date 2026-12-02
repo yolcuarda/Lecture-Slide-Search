@@ -1,10 +1,14 @@
+import math
+
 import torch
 
-from search import top_pages
+import search
+from search import (LOW_CONFIDENCE, MIN_SCORE, bm25_scores, is_low_confidence, minmax, tokenize, top_pages,
+                    visible)
 
 
-def chunk(page):
-    return {"pdf": "x.pdf", "first_page": page, "last_page": page}
+def chunk(page, text=""):
+    return {"pdf": "x.pdf", "first_page": page, "last_page": page, "text": text}
 
 
 chunks = [chunk(1), chunk(2), chunk(2), chunk(3)]  # 2. sayfa ikiye bölünmüş
@@ -13,18 +17,6 @@ results = top_pages(torch.tensor([0.1, 0.8, 0.9, 0.5]), chunks, k=3)
 assert [c["first_page"] for _, c in results] == [2, 3, 1]  # skora göre sıralı, sayfa tekrarı yok
 assert abs(results[0][0] - 0.9) < 1e-6  # bölünmüş sayfada iyi olan yarının skoru
 assert len(top_pages(torch.tensor([0.1, 0.8, 0.9, 0.5]), chunks, k=10)) == 3  # k > sayfa sayısı
-from search import (ENGLISH_OFFSET, LOW_CONFIDENCE, MIN_SCORE, bm25_scores, is_english, is_low_confidence,
-                    minmax, score_offset, tokenize, visible)
-
-assert is_english("What is head-of-line blocking?") and is_english("how does round robin work")
-assert not is_english("Semafor nedir?") and not is_english("TCP uclu el sikisma nasil yapilir")
-assert not is_english("What is bu şey?")  # Türkçe harf varsa Türkçe sayılır
-assert not is_english("PCB") and not is_english("")  # tek kelimelik/boş sorgu Türkçe varsayılır
-assert score_offset("What is a semaphore?") == ENGLISH_OFFSET and score_offset("Semafor nedir?") == 0.0
-borderline = [(MIN_SCORE - ENGLISH_OFFSET + 0.001, chunk(1))]
-assert visible(borderline) == [] and visible(borderline, ENGLISH_OFFSET) == borderline  # kayma eşiği düşürür
-assert is_low_confidence([(LOW_CONFIDENCE - 0.01, chunk(1))])
-assert not is_low_confidence([(LOW_CONFIDENCE - 0.01, chunk(1))], ENGLISH_OFFSET)
 
 assert tokenize("İşletim Sistemleri IRAK") == ["işlet", "siste", "ırak"]  # Türkçe büyük harfler, kök = ilk 5 harf
 texts = [{"text": "semafor kilit"}, {"text": "ağ paket"}]
@@ -33,15 +25,34 @@ assert sc[0] > 0 and sc[1] == 0
 assert bm25_scores("hiç yok", texts).sum() == 0  # eşleşme yoksa sıfır
 assert minmax(torch.tensor([0.0, 0.0])).tolist() == [0.0, 0.0]  # hepsi eşitse bölme hatası yok
 assert minmax(torch.tensor([1.0, 3.0])).tolist() == [0.0, 1.0]
-ranked = top_pages(torch.tensor([0.1, 0.9]), [chunk(1), chunk(2)], k=2, shown=torch.tensor([7.0, 8.0]))
-assert [(s_, c["first_page"]) for s_, c in ranked] == [(8.0, 2), (7.0, 1)]  # sıra scores'a, görünen skor shown'a göre
 
-shown = visible([(MIN_SCORE + 0.1, chunk(1)), (MIN_SCORE, chunk(2)), (MIN_SCORE - 0.01, chunk(3))])
+shown = visible([(MIN_SCORE + 0.1, chunk(1)), (MIN_SCORE, chunk(2)), (MIN_SCORE - 0.001, chunk(3))])
 assert [c["first_page"] for _, c in shown] == [1, 2]  # eşiğin altı gizlenir, eşitse kalır
-assert visible([(MIN_SCORE - 0.1, chunk(1))]) == []
-assert MIN_SCORE < LOW_CONFIDENCE  # uyarı bölgesi (0.80–0.82) görünür kalır
-
-assert is_low_confidence([(LOW_CONFIDENCE - 0.01, chunk(1))])
+assert visible([(MIN_SCORE - 0.001, chunk(1))]) == []
+assert MIN_SCORE < LOW_CONFIDENCE  # uyarı bölgesi görünür kalır
+assert is_low_confidence([(LOW_CONFIDENCE - 0.001, chunk(1))])
 assert not is_low_confidence([(LOW_CONFIDENCE, chunk(1))])
 assert not is_low_confidence([])  # sonuç yoksa uyarı değil, boş liste
+
+
+class FakeModel:  # anlam sırası: a > b > c
+    def encode(self, query, **kwargs):
+        return torch.tensor([1.0, 0.0])
+
+
+class FakeReranker:  # reranker b'yi öne alır, a'yı zayıf bulur
+    LOGITS = {"a": -5.0, "b": 3.0, "c": 0.0}
+
+    def predict(self, pairs, **kwargs):
+        return [self.LOGITS[text] for _, text in pairs]
+
+
+library = [chunk(1, "a"), chunk(2, "b"), chunk(3, "c")]
+embeddings = torch.tensor([[1.0, 0.0], [0.6, 0.8], [0.0, 1.0]])
+search._reranker, search.RERANK_CANDIDATES = FakeReranker(), 2  # adaylar: a, b (c adaya girmez)
+ranked = search.search("zzz", FakeModel(), embeddings, library, k=3)
+assert [c["first_page"] for _, c in ranked] == [2, 1, 3]  # reranker adayları yeniden sıraladı, c arkadan geldi
+assert abs(ranked[0][0] - 1 / (1 + math.exp(-3.0))) < 1e-9 and abs(ranked[1][0] - 1 / (1 + math.exp(5.0))) < 1e-9
+assert ranked[2][0] == 0.0  # aday dışı: yalnızca sıra için, skor 0
+assert [c["first_page"] for _, c in search.search("zzz", FakeModel(), embeddings, library, k=1)] == [2]
 print("OK")

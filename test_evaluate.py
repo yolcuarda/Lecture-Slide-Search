@@ -1,4 +1,10 @@
+from calibrate import is_english
 from evaluate import first_hit_rank, is_hit, parse_own, parse_pages, summarize
+
+assert is_english("What is head-of-line blocking?") and is_english("how does round robin work")
+assert not is_english("Semafor nedir?") and not is_english("TCP uclu el sikisma nasil yapilir")
+assert not is_english("What is bu şey?")  # Türkçe harf varsa Türkçe sayılır
+assert not is_english("PCB") and not is_english("")  # tek kelimelik/boş sorgu Türkçe varsayılır
 
 assert parse_pages("4, 6-8") == [4, 6, 7, 8]
 text = """# yorum

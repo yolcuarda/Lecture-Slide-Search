@@ -10,43 +10,29 @@ from build_index import INDEX_PATH, MODEL_NAME
 
 QUERY_PREFIX = "query: "  # parçalar "passage: " ile embed edildi, e5 sorguda bunu bekler
 TOP_K = 5
-# Sıralama: (1 - w) anlam benzerliği + w kelime eşleşmesi (BM25). Ekranda yine anlam skoru gösterilir,
-# eşikler bu skora göre. shortcut: w = 0.35 aynı 43 soruda 7 varyant denenip seçildi, kesin değer değil
-# (0.20–0.50 arası benzer, hepsi Hit@5'i artırdı). Soru seti büyürse yeniden dene.
+# Aday üretme: (1 - w) anlam benzerliği + w kelime eşleşmesi (BM25). shortcut: w = 0.35 aynı sorularda
+# 7 varyant denenip seçildi, kesin değer değil (0.20–0.50 arası benzer). Soru seti büyürse yeniden dene.
 HYBRID_WEIGHT = 0.35
 STEM_LENGTH = 5  # Türkçe ekler için kaba kök: kelimenin ilk 5 harfi (basit ve ölçümde işe yaradı)
+# Son sıralama: ilk RERANK_CANDIDATES aday, soruyla birlikte okuyan bir reranker (cross-encoder) ile yeniden
+# sıralanır. Ekranda ve eşiklerde onun skoru (0–1 arası olasılık) kullanılır; dilden bağımsız çalışır.
+RERANK_MODEL = "BAAI/bge-reranker-v2-m3"  # ~2.3 GB, ilk kullanımda Hugging Face'ten iner
+RERANK_CANDIDATES = 20  # artırmak yavaşlatır; 30'da ölçüm değişmedi
 # Birinci sonucun skoru bunun altındaysa "cevap slaytlarda olmayabilir" uyarısı verilir.
-# shortcut: eşik 43 cevaplı ve 22 cevapsız soruyla (calibrate.py) seçildi; sonuçları gizlemez,
-# yalnızca uyarır. PDF'ler veya model değişirse calibrate.py ile yeniden ayarla.
-LOW_CONFIDENCE = 0.82
+# shortcut: eşik 67 cevaplı ve 32 cevapsız soruyla (calibrate.py) seçildi; sonuçları gizlemez, yalnızca uyarır.
+# PDF'ler veya model değişirse calibrate.py ile yeniden kontrol et.
+LOW_CONFIDENCE = 0.08
 # Skoru bunun altındaki sonuçlar kullanıcıya gösterilmez (evaluate.py ve calibrate.py etkilenmez, ham sonucu kullanır).
-# shortcut: ölçüm: 0.80'de 36 doğru sonuçtan 2'si kayboldu, cevapsız soruların %41'inde liste boşaldı.
-MIN_SCORE = 0.80
-# İngilizce sorular aynı Türkçe slaytlara ortalama 0.06 düşük skor alır (24 çeviri çiftiyle ölçüldü) ve
-# cevaplı/cevapsız skorları daha iç içedir. İngilizce soruda her iki eşik bu kadar aşağı kayar.
-# shortcut: 0.04, 24 cevaplı + 12 cevapsız İngilizce soruyla seçildi (calibrate.py); dil tespiti kaba bir
-# kelime listesi, diğer diller Türkçe sayılır. Başka dil desteklenecekse dil başına ayrı ölçüm gerekir.
-ENGLISH_OFFSET = 0.04
-ENGLISH_WORDS = {"the", "what", "how", "does", "is", "are", "why", "which", "when", "between", "of", "and",
-                 "can", "with", "from", "difference", "explain", "who", "where"}
+MIN_SCORE = 0.02
+_reranker = None
 
 
-def is_english(query: str) -> bool:
-    if re.search("[çğıöşüÇĞİÖŞÜ]", query):  # Türkçe'ye özgü harf
-        return False
-    return any(w in ENGLISH_WORDS for w in re.findall(r"[a-z']+", query.lower()))
+def visible(results: list[tuple[float, dict]]) -> list[tuple[float, dict]]:
+    return [r for r in results if r[0] >= MIN_SCORE]
 
 
-def score_offset(query: str) -> float:
-    return ENGLISH_OFFSET if is_english(query) else 0.0
-
-
-def visible(results: list[tuple[float, dict]], offset: float = 0.0) -> list[tuple[float, dict]]:
-    return [r for r in results if r[0] >= MIN_SCORE - offset]
-
-
-def is_low_confidence(results: list[tuple[float, dict]], offset: float = 0.0) -> bool:
-    return bool(results) and results[0][0] < LOW_CONFIDENCE - offset
+def is_low_confidence(results: list[tuple[float, dict]]) -> bool:
+    return bool(results) and results[0][0] < LOW_CONFIDENCE
 
 
 def tokenize(text: str) -> list[str]:
@@ -77,11 +63,8 @@ def minmax(x: torch.Tensor) -> torch.Tensor:
     return (x - low) / (high - low) if high > low else torch.zeros_like(x)
 
 
-def top_pages(scores: torch.Tensor, chunks: list[dict], k: int = TOP_K,
-              shown: torch.Tensor | None = None) -> list[tuple[float, dict]]:
-    """scores'a göre en iyi k sonuç; bölünmüş bir sayfa yalnızca en iyi yarısıyla görünür. O(N log N).
-    shown verilirse sonuçta bu skorlar görünür (sıralama scores'a göre)."""
-    shown = scores if shown is None else shown
+def top_pages(scores: torch.Tensor, chunks: list[dict], k: int = TOP_K) -> list[tuple[float, dict]]:
+    """En yüksek skorlu k sonuç; bölünmüş bir sayfa yalnızca en iyi yarısıyla görünür. O(N log N)."""
     results, seen = [], set()
     for i in scores.argsort(descending=True).tolist():
         c = chunks[i]
@@ -89,10 +72,25 @@ def top_pages(scores: torch.Tensor, chunks: list[dict], k: int = TOP_K,
         if key in seen:
             continue
         seen.add(key)
-        results.append((shown[i].item(), c))
+        results.append((scores[i].item(), c))
         if len(results) == k:
             break
     return results
+
+
+def get_reranker():
+    """Reranker'ı ilk çağrıda yükler (GPU'da yarı hassasiyet: sıralama fp32 ile aynı çıktı, daha hızlı)."""
+    global _reranker
+    if _reranker is None:
+        from sentence_transformers import CrossEncoder
+
+        cuda = torch.cuda.is_available()
+        try:
+            _reranker = CrossEncoder(RERANK_MODEL, device="cuda" if cuda else "cpu", max_length=512,
+                                     model_kwargs={"torch_dtype": torch.float16 if cuda else torch.float32})
+        except OSError as error:  # ilk kullanımda indirme gerekir, internet yoksa buraya düşer
+            raise RuntimeError(f"Reranker modeli ({RERANK_MODEL}, ~2.3 GB) yüklenemedi: {error}") from error
+    return _reranker
 
 
 def load(allow_empty: bool = False):
@@ -102,6 +100,7 @@ def load(allow_empty: bool = False):
     from sentence_transformers import SentenceTransformer
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    get_reranker()  # ilk soru yavaşlamasın, indirme/yükleme hatası başta görünsün
     if not INDEX_PATH.exists():
         return SentenceTransformer(MODEL_NAME, device=device), None, []
     index = torch.load(INDEX_PATH, weights_only=True)
@@ -111,11 +110,19 @@ def load(allow_empty: bool = False):
 
 def search(query: str, model, embeddings: torch.Tensor, chunks: list[dict],
            k: int = TOP_K) -> list[tuple[float, dict]]:
+    """İlk RERANK_CANDIDATES aday hybrid skorla bulunur, reranker ile sıralanır. Skor: reranker olasılığı (0–1).
+    k adaydan büyükse kalan sonuçlar hybrid sırasıyla ve 0.0 skorla arkadan gelir (sıra ölçümü için)."""
     q = model.encode(query, prompt=QUERY_PREFIX, normalize_embeddings=True, convert_to_tensor=True)
     dense = embeddings @ q  # vektörler normalize: dot product = cosine
     lexical = bm25_scores(query, chunks).to(dense.device)
     mixed = (1 - HYBRID_WEIGHT) * minmax(dense) + HYBRID_WEIGHT * minmax(lexical)
-    return top_pages(mixed, chunks, k, shown=dense)
+    ranked = top_pages(mixed, chunks, max(k, RERANK_CANDIDATES))
+    head, rest = ranked[:RERANK_CANDIDATES], ranked[RERANK_CANDIDATES:]
+    logits = get_reranker().predict([(query, c["text"]) for _, c in head], batch_size=8,
+                                    activation_fn=torch.nn.Identity(), show_progress_bar=False)
+    reranked = sorted(((1 / (1 + math.exp(-float(x))), c) for x, (_, c) in zip(logits, head)),
+                      key=lambda r: -r[0])
+    return (reranked + [(0.0, c) for _, c in rest])[:k]
 
 
 def describe(rank: int, score: float, c: dict, score_word: str = "skor", page_word: str = "sayfa") -> str:
@@ -124,14 +131,14 @@ def describe(rank: int, score: float, c: dict, score_word: str = "skor", page_wo
     return f"{rank}. {score_word} {score:.3f} | {c['pdf']} | {page_word} {pages}"
 
 
-def show(results: list[tuple[float, dict]], offset: float = 0.0) -> None:
-    if results and not visible(results, offset):
+def show(results: list[tuple[float, dict]]) -> None:
+    if results and not visible(results):
         print(f"\nSlaytlarda ilgili bir sonuç bulunamadı (en iyi skor {results[0][0]:.3f}, "
-              f"gösterim eşiği {MIN_SCORE - offset:.2f}).")
+              f"gösterim eşiği {MIN_SCORE:.2f}).")
         return
-    results = visible(results, offset)
-    if is_low_confidence(results, offset):
-        print(f"\nUyarı: en iyi skor {results[0][0]:.3f} < {LOW_CONFIDENCE - offset:.2f}; "
+    results = visible(results)
+    if is_low_confidence(results):
+        print(f"\nUyarı: en iyi skor {results[0][0]:.3f} < {LOW_CONFIDENCE:.2f}; "
               "bu sorunun cevabı slaytlarda olmayabilir. Sonuçlar yine de aşağıda.")
     for rank, (score, c) in enumerate(results, start=1):
         print(f"\n{describe(rank, score, c)}")
@@ -142,8 +149,7 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     model, embeddings, chunks = load()
     if len(sys.argv) > 1:
-        query = " ".join(sys.argv[1:])
-        show(search(query, model, embeddings, chunks), score_offset(query))
+        show(search(" ".join(sys.argv[1:]), model, embeddings, chunks))
         return
     while True:
         try:
@@ -152,7 +158,7 @@ def main() -> None:
             break
         if not query:
             break
-        show(search(query, model, embeddings, chunks), score_offset(query))
+        show(search(query, model, embeddings, chunks))
 
 
 if __name__ == "__main__":
