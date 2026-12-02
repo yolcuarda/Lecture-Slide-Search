@@ -18,7 +18,14 @@ assert [c["first_page"] for _, c in results] == [2, 3, 1]  # skora göre sıral�
 assert abs(results[0][0] - 0.9) < 1e-6  # bölünmüş sayfada iyi olan yarının skoru
 assert len(top_pages(torch.tensor([0.1, 0.8, 0.9, 0.5]), chunks, k=10)) == 3  # k > sayfa sayısı
 
-assert tokenize("İşletim Sistemleri IRAK") == ["işlet", "siste", "ırak"]  # Türkçe büyük harfler, kök = ilk 5 harf
+assert tokenize("İşletim Sistemleri IRAK") == ["islet", "siste", "irak"]  # Türkçe büyük harfler, ASCII'ye katlanır, kök = ilk 5 harf
+assert tokenize("çözülür") == tokenize("cozulur") == ["cozul"]  # karakter eksik yazılsa da aynı kelime
+
+vocab = [{"text": "Kilitlenmeler nasıl çözülür? TCP TCP segment ağ ağ ağ iş iş iş"}]
+assert search.restore_turkish("Kilitlenmeler nasil cozulur?", vocab) == "Kilitlenmeler nasıl çözülür?"
+assert search.restore_turkish("TCP ile ag", vocab) == "TCP ile ağ"  # slaytlardaki yazım gelir, bilinmeyen kelime ("ile") kalır
+assert search.restore_turkish("What is a process?", vocab) == "What is a process?"  # İngilizce soruda "is" -> "iş" olmaz
+assert search.restore_turkish("nasıl çözülür", vocab) == "nasıl çözülür"  # zaten Türkçe karakterli: dokunulmaz
 texts = [{"text": "semafor kilit"}, {"text": "ağ paket"}]
 sc = bm25_scores("Semaforlar nedir?", texts)  # "semaforlar" -> "semaf", parçadaki "semafor" ile eşleşir
 assert sc[0] > 0 and sc[1] == 0

@@ -5,18 +5,14 @@ import sys
 
 from build_index import ROOT
 from evaluate import EVAL_PATH, OWN_PATH, parse_own
-from search import LOW_CONFIDENCE, MIN_SCORE, load, search
+from search import ENGLISH_WORDS, LOW_CONFIDENCE, MIN_SCORE, TURKISH_CHARS, load, search
 
 NONE_PATH = ROOT / "eval_none.txt"
-# Yalnızca raporu dile göre ayırmak için (aramada dil tespiti yok): Türkçe harf yoksa ve bu kelimelerden biri varsa İngilizce
-ENGLISH_WORDS = {"the", "what", "how", "does", "is", "are", "why", "which", "when", "between", "of", "and",
-                 "can", "with", "from", "difference", "explain", "who", "where"}
 
 
 def is_english(query: str) -> bool:
-    if re.search("[çğıöşüÇĞİÖŞÜ]", query):
-        return False
-    return any(w in ENGLISH_WORDS for w in re.findall(r"[a-z']+", query.lower()))
+    """Yalnızca raporu dile göre ayırmak için: Türkçe harf yoksa ve İngilizce işlev kelimelerinden biri varsa."""
+    return not TURKISH_CHARS.search(query) and any(w in ENGLISH_WORDS for w in re.findall(r"[a-z']+", query.lower()))
 
 
 def read_questions(text: str) -> list[str]:

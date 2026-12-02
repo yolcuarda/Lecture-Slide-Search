@@ -35,9 +35,43 @@ def is_low_confidence(results: list[tuple[float, dict]]) -> bool:
     return bool(results) and results[0][0] < LOW_CONFIDENCE
 
 
+FOLD = str.maketrans("çğıöşüÇĞİÖŞÜâîû", "cgiosuCGIOSUaiu")  # Türkçe karakter -> ASCII karşılığı
+TURKISH_CHARS = re.compile("[çğıöşüÇĞİÖŞÜ]")
+# İngilizce işlev kelimeleri: soruda biri varsa soru İngilizce sayılır ve karakter geri yazılmaz ("is" -> "iş" olmasın)
+ENGLISH_WORDS = {"the", "what", "how", "does", "is", "are", "why", "which", "when", "between", "of", "and",
+                 "can", "with", "from", "difference", "explain", "who", "where", "it", "in", "to", "a", "an"}
+
+
+def lower_tr(text: str) -> str:
+    return text.replace("İ", "i").replace("I", "ı").lower()  # Python'un lower()'ı Türkçe İ/I'yı bilmez
+
+
 def tokenize(text: str) -> list[str]:
-    text = text.replace("İ", "i").replace("I", "ı").lower()  # Python'un lower()'ı Türkçe İ/I'yı bilmez
-    return [t[:STEM_LENGTH] for t in re.findall(r"\w+", text)]
+    # ASCII'ye katlanır: "çözülür" ve "cozulur" aynı kelime sayılır (Türkçe karakter olmadan yazan çok)
+    return [t[:STEM_LENGTH] for t in re.findall(r"\w+", lower_tr(text).translate(FOLD))]
+
+
+def restore_turkish(query: str, chunks: list[dict]) -> str:
+    """Türkçe karakter olmadan yazılmış kelimeleri ("cozulur") slaytlardaki yazımıyla ("çözülür") değiştirir.
+    Embedding ve reranker karakter eksikse belirgin kötü skor veriyor (doğru sayfa 0.81 yerine 0.02 alabiliyor).
+    shortcut: kelime dağarcığı her aramada parçalardan çıkarılır; yalnızca slaytlarda geçen kelimeler düzelir."""
+    words = re.findall(r"\w+", query)
+    if any(w.lower() in ENGLISH_WORDS for w in words):
+        return query
+    counts = Counter(w for c in chunks for w in re.findall(r"\w+", lower_tr(c["text"])))
+    by_fold: dict[str, list[tuple[int, str]]] = {}
+    for w, n in counts.items():
+        by_fold.setdefault(w.translate(FOLD), []).append((n, w))
+
+    def restore(match: re.Match) -> str:
+        word = match.group(0)
+        if TURKISH_CHARS.search(word) or word.translate(FOLD) not in by_fold:
+            return word
+        best_count, best = max(by_fold[word.translate(FOLD)])
+        # yazıldığı gibi slaytlarda yaygınsa (ör. "TCP", "ag") dokunma
+        return word if best == lower_tr(word) or counts.get(lower_tr(word), 0) >= best_count * 0.5 else best
+
+    return re.sub(r"\w+", restore, query)
 
 
 def bm25_scores(query: str, chunks: list[dict], k1: float = 1.5, b: float = 0.75) -> torch.Tensor:
@@ -112,6 +146,7 @@ def search(query: str, model, embeddings: torch.Tensor, chunks: list[dict],
            k: int = TOP_K) -> list[tuple[float, dict]]:
     """İlk RERANK_CANDIDATES aday hybrid skorla bulunur, reranker ile sıralanır. Skor: reranker olasılığı (0–1).
     k adaydan büyükse kalan sonuçlar hybrid sırasıyla ve 0.0 skorla arkadan gelir (sıra ölçümü için)."""
+    query = restore_turkish(query, chunks)
     q = model.encode(query, prompt=QUERY_PREFIX, normalize_embeddings=True, convert_to_tensor=True)
     dense = embeddings @ q  # vektörler normalize: dot product = cosine
     lexical = bm25_scores(query, chunks).to(dense.device)

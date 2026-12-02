@@ -26,3 +26,13 @@
 # Semafor ne işe yarar? | ders6.pdf: 19, 20 ; ders7.pdf: 19, 20
 # Alıcı bilgisayar tamponu dolarsa TCP ne yapar? | Student Notes-03-Taşıma Katmanı.pdf: 45-47
 
+
+# --- Arda'nın soruları (slayt kelimelerine bakmadan, Türkçe karakter yazmadan yazıldı; sayfalar slayt metninden bulundu) ---
+Internet neden var? | StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf: 63, 64
+Gecikme ve Kayip neden ortaya cikiyor? | StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf: 29, 45-50
+Aglara saldirilar nasil onlenir & nasil yapiliyor? | StudentNotes-01-Giriş Bilgisayar Ağları ve İnternet.pdf: 64-69
+Linux neden kullaniliyor? | 2Hafta.pdf: 48, 49
+Linux nedir? | 2Hafta.pdf: 49
+Kilitlenmelerin nedeni nedir? | ders8.pdf: 4, 5, 7 ; ders6.pdf: 26
+Kilitlenmeler nasil cozulur? | ders8.pdf: 16-19, 39, 48, 49
+istemci ile sunucu arasi iletisim nasil oluyor? | Student Notes-02-Uygulama Katmanı.pdf: 6, 7, 9-11
