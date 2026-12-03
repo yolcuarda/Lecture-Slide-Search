@@ -108,10 +108,6 @@ Get-ChildItem test_*.py | ForEach-Object { .\.venv\Scripts\python.exe $_.Name }
 
 All limitations, threshold measurements and the experiment log (including discarded ideas): [DESIGN.md](DESIGN.md) (Turkish).
 
-## Development
-
-This project was developed together with a coding assistant. The skeleton idea is mine: I decided what to measure, which method to drop, and to extract slide sentences instead of using an LLM. I got help from the assistant for writing code and the README draft. All measurements were run on my own machine.
-
 ## License
 
 MIT, see [LICENSE](LICENSE). The demo screenshots show a CC BY 4.0 paper (see above); course slides and the model weights have their own licenses.
