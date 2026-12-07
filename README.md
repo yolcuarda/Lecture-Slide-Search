@@ -64,7 +64,7 @@ Open `http://127.0.0.1:7860`, switch the interface to **EN** (top right) and ask
 .\.venv\Scripts\python.exe app.py
 ```
 
-Open `http://127.0.0.1:7860` in a browser. Use "PDF ekle" to upload slides (only new files are indexed) and ✕ to remove one (the file is not deleted, it is moved to `pdfs/removed/`).
+Open `http://127.0.0.1:7860` in a browser. Use "PDF ekle" to upload slides (only new files are indexed) and, in the PDF list, "Kaldır" (then confirm) to remove one (the file is not deleted, it is moved to `pdfs/removed/`).
 
 To bulk-index PDFs placed in the `pdfs/` folder:
 

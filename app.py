@@ -9,11 +9,49 @@ import pymupdf
 
 from answer import extract_answer, format_page_text  # format_page_text: testler bu adla da içe aktarır
 from build_index import INDEX_PATH, MODEL_NAME, PDF_DIR, add_pdf, remove_pdf
-from search import DISPLAY_POOL, LOW_CONFIDENCE, MIN_SCORE, describe, is_low_confidence, load, search, unique, visible
+from search import DISPLAY_POOL, is_low_confidence, load, search, unique, visible
 
 DPI = 110
 
+COLORS = {
+    "body_background_fill": ("#fafafa", "#141415"),
+    "background_fill_primary": ("#ffffff", "#19191b"),
+    "background_fill_secondary": ("#f4f4f5", "#0f0f10"),
+    "block_background_fill": ("#ffffff", "#19191b"),
+    "block_label_background_fill": ("#ffffff", "#19191b"),
+    "input_background_fill": ("#f4f4f5", "#232325"),
+    "body_text_color": ("#171717", "#ededed"),
+    "body_text_color_subdued": ("#525252", "#a1a1a6"),
+    "block_title_text_color": ("#525252", "#a1a1a6"),
+    "block_label_text_color": ("#525252", "#a1a1a6"),
+    "border_color_primary": ("rgba(23,23,23,.1)", "rgba(237,237,237,.1)"),
+    "block_border_color": ("rgba(23,23,23,.08)", "rgba(237,237,237,.08)"),
+    "input_border_color_focus": ("#8a6a00", "#e8c547"),
+    "button_primary_background_fill": ("#171717", "#ededed"),
+    "button_primary_background_fill_hover": ("#333333", "#ffffff"),
+    "button_primary_text_color": ("#ffffff", "#141415"),
+    "button_secondary_background_fill": ("#f4f4f5", "#232325"),
+    "button_secondary_background_fill_hover": ("#e9e9eb", "#2d2d30"),
+    "button_secondary_text_color": ("#171717", "#ededed"),
+    "checkbox_label_background_fill": ("transparent", "transparent"),
+    "checkbox_label_background_fill_selected": ("#f4f4f5", "#232325"),
+    "checkbox_label_text_color_selected": ("#171717", "#ededed"),
+    "checkbox_background_color_selected": ("#8a6a00", "#e8c547"),
+    "checkbox_border_color_selected": ("#8a6a00", "#e8c547"),
+}
+
+
+def build_theme() -> gr.themes.Base:
+    colors = {name: light for name, (light, _) in COLORS.items()}
+    colors.update({f"{name}_dark": dark for name, (_, dark) in COLORS.items()})
+    return gr.themes.Default(primary_hue="neutral", neutral_hue="neutral").set(
+        block_radius="12px", input_radius="8px", button_large_radius="8px", button_small_radius="8px",
+        block_shadow="none", block_title_text_weight="500", button_large_text_weight="500", **colors)
+
+
 CSS = """
+#shelf button.secondary { border: 1px solid var(--border-color-primary); }
+@media (min-width: 769px) { #shelf { max-width: 280px; } }
 #language .wrap { justify-content: flex-end; }  /* dil seçeneği sağ üstte */
 #library-overlay { position: fixed; inset: 0; z-index: 1000; padding: 24px;
   background: rgba(0, 0, 0, .65); align-items: center; justify-content: center; }
@@ -22,13 +60,48 @@ CSS = """
   background: var(--body-background-fill); border: 1px solid var(--border-color-primary); }
 #library-dialog > * { flex-shrink: 0; }
 #library-close { align-self: flex-end; width: auto; }
+#title { min-width: min(260px, 100%) !important; }
+#title h1 { margin: 0; font-size: var(--text-xxl); }
+button.confirm-remove { background: #b91c1c !important; color: white !important; }
 .toast-wrap { top: auto !important; bottom: 16px; }  /* uyarı kutusu sağ üstteki dil seçeneğini kapatmasın */
 """
 # pencere Esc tuşuyla da kapansın
 HEAD = """<script>
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") document.querySelector("#library-close")?.click();
+  const dialog = document.querySelector("#library-dialog");
+  if (e.key !== "Tab" || !dialog?.getClientRects().length) return;
+  const items = [...dialog.querySelectorAll("button")];
+  const next = items.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1);
+  e.preventDefault();
+  items[(next + items.length) % items.length]?.focus();
 });
+let dialogOpen = false;
+new MutationObserver(() => {
+  const lang = document.querySelector("#language input:checked")?.value;
+  if (lang && document.documentElement.lang !== lang) document.documentElement.lang = lang;
+  const dialog = document.querySelector("#library-dialog");
+  const open = !!dialog?.getClientRects().length;
+  if (open) {
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-label", document.querySelector("#library-button")?.textContent.trim());
+    dialog.querySelectorAll("button.remove-pdf").forEach((button) => {
+      const name = button.closest(".row")?.querySelector(".pdf-name")?.textContent.trim();
+      button.setAttribute("aria-label", `${button.textContent.trim()}: ${name}`);
+    });
+    const confirm = dialog.querySelector(".confirm-remove");
+    if (confirm && !confirm.dataset.focused) {
+      confirm.dataset.focused = "true";
+      confirm.focus();
+    } else if (!dialog.contains(document.activeElement)) {
+      dialog.querySelector("#library-close")?.focus();
+    }
+  } else if (dialogOpen) {
+    document.querySelector("#library-button")?.focus();
+  }
+  dialogOpen = open;
+}).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
 </script>"""
 
 # yalnızca arayüz metinleri; arama dilden bağımsız (model çok dilli)
@@ -47,13 +120,13 @@ TEXTS = {
         "removed": "{} kaldırıldı. Dosya silinmedi: pdfs/removed/{}",
         "removed_no_file": "{} aramadan çıkarıldı (dosya pdfs/ klasöründe yoktu).{}",
         "remove_failed": "{} kaldırılırken hata oluştu ({}). Dosya başka bir programda açık olabilir.",
-        "close": "Kapat",
-        "low_confidence": "⚠️ **Bu sorunun cevabı slaytlarda olmayabilir.** En iyi sonucun skoru {:.3f}, "
-                          "uyarı eşiği {:.2f}. Sonuçlar yine de aşağıda; kontrol et.",
+        "close": "Kapat", "title": "Ders slaytlarında ara", "remove": "Kaldır", "confirm_remove": "Evet, kaldır",
+        "confirm_hint": "{} aramadan çıkarılacak. Onaylamak için 'Evet, kaldır'a bas, vazgeçmek için pencereyi kapat.",
+        "low_confidence": "**Bu sorunun cevabı slaytlarda olmayabilir.** En iyi sonuç bile zayıf eşleşiyor; "
+                          "sayfayı kontrol et.",
         "summary_title": "**Cevabı en çok içeren slayt cümleleri:**",
         "no_sentence": "*Net bir cümle bulunamadı; aşağıdaki sayfalara bak.*",
-        "no_results": "🚫 **Slaytlarda ilgili bir sonuç bulunamadı.** En iyi skor {:.3f}, "
-                      "gösterim eşiği {:.2f}; bunun altındaki sonuçlar gizlenir.",
+        "no_results": "**Slaytlarda ilgili bir sonuç bulunamadı.** Soruyu slayttaki terimlerle yazmayı dene.",
     },
     "en": {
         "score": "score", "page": "page", "question": "Question", "placeholder": "E.g. What is a semaphore?",
@@ -69,13 +142,13 @@ TEXTS = {
         "removed": "{} removed. The file was not deleted: pdfs/removed/{}",
         "removed_no_file": "{} removed from search (the file was not in pdfs/).{}",
         "remove_failed": "Error while removing {} ({}). The file may be open in another program.",
-        "close": "Close",
-        "low_confidence": "⚠️ **The answer may not be in the slides.** The best result scored {:.3f}, "
-                          "below the warning threshold of {:.2f}. Results are shown below anyway; please check.",
+        "close": "Close", "title": "Search lecture slides", "remove": "Remove", "confirm_remove": "Yes, remove",
+        "confirm_hint": "{} will be removed from search. Press 'Yes, remove' to confirm, or close this window to cancel.",
+        "low_confidence": "**The answer may not be in the slides.** Even the best result is a weak match; "
+                          "check the page.",
         "summary_title": "**Slide sentences that best answer the question:**",
         "no_sentence": "*No clear sentence found; see the pages below.*",
-        "no_results": "🚫 **No relevant result found in the slides.** The best score was {:.3f}, "
-                      "below the display threshold of {:.2f}; results under it are hidden.",
+        "no_results": "**No relevant result found in the slides.** Try the terms used on the slides.",
     },
 }
 
@@ -112,10 +185,19 @@ def library_label(chunks: list[dict], lang: str = "tr") -> str:
     return f"{TEXTS[lang]['library']} ({len(pdf_names(chunks))})"
 
 
+def result_label(rank: int, score: float, chunk: dict, lang: str = "tr") -> str:
+    t = TEXTS[lang]
+    pages = "-".join(map(str, dict.fromkeys((chunk["first_page"], chunk["last_page"]))))
+    return f"{rank}. {chunk['pdf']}, {t['page']} {pages} ({t['score']} {score:.2f})"
+
+
 def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
              pdf_dir=PDF_DIR, index_path=INDEX_PATH) -> gr.Blocks:
     # ikisi birlikte tek atamayla değişir; arama yarım güncellenmiş veri görmez
     library = {"data": (embeddings, chunks)}
+
+    def show_area(found: list):
+        return gr.update(visible=bool(found))
 
     def library_update(lang: str):
         return gr.update(value=library_label(library["data"][1], lang))
@@ -132,7 +214,10 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
             name, moved.name if moved else "")
         # ekrandaki sonuçlar kaldırılan PDF'e işaret edebilir, temizlenir
         return (version + 1, library_update(lang), message,
-                gr.Radio(choices=[], value=None), [], "", gr.update(value=None), "", None, "", None)
+                gr.Radio(choices=[], value=None), [], "", gr.update(value=None), "", None, "", None, None)
+
+    def ask_remove(name: str, lang: str):
+        return name, TEXTS[lang]["confirm_hint"].format(name)
 
     def upload(files: list[str] | None, version: int, lang: str):
         if not files:
@@ -176,16 +261,14 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
 
     def notice(found: list, lang: str, miss: float | None) -> str:
         if miss is not None:
-            return TEXTS[lang]["no_results"].format(miss, MIN_SCORE)
-        if not is_low_confidence(found):
-            return ""
-        return TEXTS[lang]["low_confidence"].format(found[0][0], LOW_CONFIDENCE)
+            return TEXTS[lang]["no_results"]
+        return TEXTS[lang]["low_confidence"] if is_low_confidence(found) else ""
 
     def result_list(found: list, selected: int, lang: str):
         t = TEXTS[lang]
         if not found:
             return gr.Radio(choices=[], value=None, label=t["results"])
-        choices = [(describe(i + 1, score, c, t["score"], t["page"]), i) for i, (score, c) in enumerate(found)]
+        choices = [(result_label(i + 1, score, c, lang), i) for i, (score, c) in enumerate(found)]
         return gr.Radio(choices=choices, value=selected, label=t["results"])
 
     def open_result(i: int, found: list, lang: str):
@@ -207,72 +290,88 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                 gr.update(label=t["files"]), gr.update(value=t["add_button"]), "",
                 gr.update(label=t["question"], placeholder=t["placeholder"]), gr.update(value=t["search"]),
                 result_update, gr.update(label=t["page_text"]), text_update, pages_update,
-                gr.update(value=t["close"]), notice(found, lang, miss), summary_text(units, lang))
+                gr.update(value=t["close"]), notice(found, lang, miss), summary_text(units, lang), f"# {t['title']}")
 
     t = TEXTS["tr"]  # açılış dili
     with gr.Blocks(title="lecture-slide-search", analytics_enabled=False) as ui:
         found = gr.State([])  # her kullanıcının kendi son sonuçları: (skor, parça)
         miss = gr.State(None)  # son aramada eşik altında kalan en iyi skor; sonuç gösterildiyse None
         answer = gr.State(None)  # son aramanın özet cümleleri [(cümle, pdf, sayfa)]; özet çıkarılmadıysa None
-        language = gr.Radio([("TR", "tr"), ("EN", "en")], value="tr", show_label=False,
-                            container=False, elem_id="language")
+        pending = gr.State(None)
+        with gr.Row(equal_height=True):
+            title = gr.Markdown(f"# {t['title']}", elem_id="title")
+            language = gr.Radio([("TR", "tr"), ("EN", "en")], value="tr", show_label=False,
+                                container=False, elem_id="language", scale=0, min_width=160)
         version = gr.State(0)  # kütüphane değişince PDF listesi yeniden çizilir
-        library_button = gr.Button(library_label(chunks))
         # sayfanın önünde açılan pencere; konumu CSS veriyor
         with gr.Column(visible=False, elem_id="library-overlay") as overlay, gr.Column(elem_id="library-dialog"):
             close_button = gr.Button(t["close"], size="sm", elem_id="library-close")
             library_status = gr.Markdown()
 
-            @gr.render(inputs=[version, language])
-            def show_library(_version: int, lang: str):
+            @gr.render(inputs=[version, language, pending])
+            def show_library(_version: int, lang: str, waiting: str | None):
                 names = pdf_names(library["data"][1])
                 if not names:
                     gr.Markdown(TEXTS[lang]["empty"])
                 for name in names:
                     with gr.Row(equal_height=True, key=f"row-{name}"):
-                        gr.HTML(html.escape(name), key=f"name-{name}")  # dosya adı HTML olarak yorumlanmaz
-                        delete = gr.Button("✕", size="sm", scale=0, min_width=48, key=f"delete-{name}")
+                        gr.HTML(html.escape(name), elem_classes="pdf-name", key=f"name-{name}")  # dosya adı HTML olarak yorumlanmaz
+                        if name != waiting:
+                            ask = gr.Button(TEXTS[lang]["remove"], size="sm", scale=0, min_width=110,
+                                            elem_classes="remove-pdf", key=f"delete-{lang}-{name}")
+                            ask.click(partial(ask_remove, name), language, [pending, library_status],
+                                      key=f"ask-{name}")
+                            continue
+                        delete = gr.Button(TEXTS[lang]["confirm_remove"], variant="stop", size="sm", scale=0,
+                                           min_width=110, elem_classes=["remove-pdf", "confirm-remove"],
+                                           key=f"confirm-{lang}-{name}")
                     # ekleme ile aynı kuyruk: kütüphaneyi aynı anda iki işlem değiştiremez
                     delete.click(partial(remove, name), [version, language],
                                  [version, library_button, library_status, results, found, text, pages,
-                                  warning, miss, summary, answer],
-                                 concurrency_id="library", key=f"remove-{name}")
+                                  warning, miss, summary, answer, pending],
+                                 concurrency_id="library", key=f"remove-{name}"
+                                 ).then(show_area, found, result_area)
 
+        with gr.Row():
+            with gr.Column(scale=0, min_width=280, elem_id="shelf"):
+                library_button = gr.Button(library_label(chunks), elem_id="library-button")
+                with gr.Accordion(t["add_pdf"], open=not chunks) as add_section:
+                    files = gr.File(label=t["files"], file_count="multiple", file_types=[".pdf"], type="filepath")
+                    add_button = gr.Button(t["add_button"])
+                    status = gr.Markdown()
+            with gr.Column(min_width=320):
+                with gr.Row(equal_height=True):
+                    query = gr.Textbox(label=t["question"], placeholder=t["placeholder"], show_label=False,
+                                       container=False, scale=5, min_width=240)
+                    button = gr.Button(t["search"], variant="primary", scale=0, min_width=120)
         library_button.click(lambda: gr.update(visible=True), None, overlay)
-        close_button.click(lambda: (gr.update(visible=False), ""), None, [overlay, library_status])
-
-        with gr.Accordion(t["add_pdf"], open=not chunks) as add_section:
-            files = gr.File(label=t["files"], file_count="multiple", file_types=[".pdf"], type="filepath")
-            add_button = gr.Button(t["add_button"])
-            status = gr.Markdown()
+        close_button.click(lambda: (gr.update(visible=False), "", None), None, [overlay, library_status, pending])
         # shortcut: tüm kullanıcılar tek kütüphaneyi paylaşır;
         # uygulama başkalarına sunulacaksa kullanıcı başına ayrı index gerekir
         add_button.click(upload, [files, version, language], [status, version, library_button, files],
                          concurrency_id="library")
         ui.load(lambda: library_update("tr"), None, library_button)  # yenilemede güncel sayı
-        query = gr.Textbox(label=t["question"], placeholder=t["placeholder"])
-        button = gr.Button(t["search"], variant="primary")
-        with gr.Row():
+        warning = gr.Markdown()  # düşük skor uyarısı
+        with gr.Row(visible=False) as result_area:
             with gr.Column(scale=1, min_width=300):
-                warning = gr.Markdown()  # düşük skor uyarısı
                 summary = gr.Markdown()  # en çok cevap veren slayt cümleleri
                 results = gr.Radio(label=t["results"], choices=[])
                 with gr.Accordion(t["page_text"], open=False) as text_section:
                     text = gr.Textbox(show_label=False, lines=15, max_lines=25, interactive=False)
-            with gr.Column(scale=3):
+            with gr.Column(scale=3, min_width=560):
                 pages = gr.Gallery(label=t["page_image"], columns=1, height=800, object_fit="contain")
 
         gr.on([button.click, query.submit], run_search, [query, language],
-              [results, found, text, pages, warning, miss, summary, answer])
+              [results, found, text, pages, warning, miss, summary, answer]).then(show_area, found, result_area)
         # .input yalnızca kullanıcı tıklayınca tetiklenir; arama sonrası çift çizim olmaz
         results.input(open_result, [results, found, language], [text, pages])
         language.input(change_language, [language, found, results, miss, answer],
                        [library_button, library_status, add_section, files, add_button, status, query, button,
-                        results, text_section, text, pages, close_button, warning, summary])
+                        results, text_section, text, pages, close_button, warning, summary, title])
     return ui
 
 
 if __name__ == "__main__":
-    theme = gr.themes.Default(primary_hue="slate")  # varsayılan turuncu yerine sakin gri-mavi
     # yalnızca localhost, paylaşım linki yok
-    build_ui(*load(allow_empty=True)).launch(theme=theme, css=CSS, head=HEAD, max_file_size="100mb")
+    build_ui(*load(allow_empty=True)).launch(theme=build_theme(), css=CSS, head=HEAD, max_file_size="100mb",
+                                                footer_links=[])
