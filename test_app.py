@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pymupdf
 
-from app import TEXTS, format_page_text, render_pages
+from app import TEXTS, escape_markdown, format_page_text, render_pages
 
 assert TEXTS["tr"].keys() == TEXTS["en"].keys()  # bir dilde unutulan metin olmasın
 
@@ -22,4 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
 assert [caption for _, caption in images] == ["sayfa 2", "sayfa 3"]
 assert images[0][0].width < images[1][0].width  # 1 tabanlı sayfa numarası doğru sayfaya gidiyor
 assert abs(images[0][0].width - 200 * 110 / 72) <= 1
+assert escape_markdown("a_*b.pdf") == r"a\_\*b.pdf"
+assert escape_markdown("1. madde") == r"1\. madde"
+assert escape_markdown("- madde") == r"\- madde"
 print("OK")
