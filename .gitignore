@@ -10,3 +10,6 @@ models/
 NOTES.md
 # kisisel calisma notlari
 docs/
+.env
+.env.*
+!.env.example
