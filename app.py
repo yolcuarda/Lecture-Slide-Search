@@ -9,7 +9,7 @@ import pymupdf
 
 from answer import extract_answer, format_page_text  # format_page_text: testler bu adla da içe aktarır
 from build_index import INDEX_PATH, MODEL_NAME, PDF_DIR, add_pdf, remove_pdf
-from search import DISPLAY_POOL, is_low_confidence, load, search, unique, visible
+from search import DISPLAY_POOL, describe, is_low_confidence, load, search, unique, visible
 
 DPI = 110
 
@@ -74,9 +74,10 @@ button.confirm-remove { background: #b91c1c !important; color: white !important;
 # pencere Esc tuşuyla da kapansın
 HEAD = """<script>
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") document.querySelector("#library-close")?.click();
   const dialog = document.querySelector("#library-dialog");
-  if (e.key !== "Tab" || !dialog?.getClientRects().length) return;
+  if (!dialog?.getClientRects().length) return;
+  if (e.key === "Escape") document.querySelector("#library-close")?.click();
+  if (e.key !== "Tab") return;
   const items = [...dialog.querySelectorAll("button")];
   const next = items.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1);
   e.preventDefault();
@@ -133,6 +134,7 @@ TEXTS = {
         "removed": "{} kaldırıldı. Dosya silinmedi: pdfs/removed/{}",
         "removed_no_file": "{} aramadan çıkarıldı (dosya pdfs/ klasöründe yoktu).{}",
         "remove_failed": "{} kaldırılırken hata oluştu ({}). Dosya başka bir programda açık olabilir.",
+        "already_removed": "{} zaten kaldırılmış.",
         "close": "Kapat", "title": "Ders slaytlarında ara", "remove": "Kaldır", "confirm_remove": "Evet, kaldır",
         "confirm_hint": "{} aramadan çıkarılacak. Onaylamak için 'Evet, kaldır'a bas, vazgeçmek için pencereyi kapat.",
         "low_confidence": "**Bu sorunun cevabı slaytlarda olmayabilir.** En iyi sonuç bile zayıf eşleşiyor; "
@@ -155,6 +157,7 @@ TEXTS = {
         "removed": "{} removed. The file was not deleted: pdfs/removed/{}",
         "removed_no_file": "{} removed from search (the file was not in pdfs/).{}",
         "remove_failed": "Error while removing {} ({}). The file may be open in another program.",
+        "already_removed": "{} was already removed.",
         "close": "Close", "title": "Search lecture slides", "remove": "Remove", "confirm_remove": "Yes, remove",
         "confirm_hint": "{} will be removed from search. Press 'Yes, remove' to confirm, or close this window to cancel.",
         "low_confidence": "**The answer may not be in the slides.** Even the best result is a weak match; "
@@ -203,41 +206,35 @@ def library_label(chunks: list[dict], lang: str = "tr") -> str:
     return f"{TEXTS[lang]['library']} ({len(pdf_names(chunks))})"
 
 
-def result_label(rank: int, score: float, chunk: dict, lang: str = "tr") -> str:
-    t = TEXTS[lang]
-    pages = "-".join(map(str, dict.fromkeys((chunk["first_page"], chunk["last_page"]))))
-    return f"{rank}. {chunk['pdf']}, {t['page']} {pages} ({t['score']} {score:.2f})"
-
-
 def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
              pdf_dir=PDF_DIR, index_path=INDEX_PATH) -> gr.Blocks:
     # ikisi birlikte tek atamayla değişir; arama yarım güncellenmiş veri görmez
     library = {"data": (embeddings, chunks)}
 
-    def show_area(found: list):
-        return gr.update(visible=bool(found))
-
     def library_update(lang: str):
         return gr.update(value=library_label(library["data"][1], lang))
 
-    def remove(name: str, version: int, lang: str):
+    def remove(name: str, listing: tuple, lang: str):
         current, current_chunks = library["data"]
+        listed = name in pdf_names(current_chunks)
         try:
             current, current_chunks, moved = remove_pdf(name, current, current_chunks, model_name,
                                                         pdf_dir, index_path)
         except OSError as error:  # dosya başka programda açık vb.
             raise gr.Error(TEXTS[lang]["remove_failed"].format(name, type(error).__name__))
         library["data"] = (current, current_chunks)
-        message = TEXTS[lang]["removed" if moved else "removed_no_file"].format(
-            escape_markdown(name), escape_markdown(moved.name) if moved else "")
+        outcome = "removed" if moved else "removed_no_file" if listed else "already_removed"
+        message = TEXTS[lang][outcome].format(escape_markdown(name), escape_markdown(moved.name) if moved else "")
         # ekrandaki sonuçlar kaldırılan PDF'e işaret edebilir, temizlenir
-        return (version + 1, library_update(lang), message,
-                gr.Radio(choices=[], value=None), [], "", gr.update(value=None), "", None, "", None, None)
+        return ((listing[0] + 1, None), library_update(lang), message,
+                gr.Radio(choices=[], value=None), [], "", gr.update(value=None), "", None, "", None,
+                gr.update(visible=False))
 
-    def ask_remove(name: str, lang: str):
-        return name, TEXTS[lang]["confirm_hint"].format(escape_markdown(name))
+    def ask_remove(name: str, listing: tuple, lang: str):
+        hint = "confirm_hint" if name in pdf_names(library["data"][1]) else "already_removed"
+        return (listing[0], name), TEXTS[lang][hint].format(escape_markdown(name))
 
-    def upload(files: list[str] | None, version: int, lang: str):
+    def upload(files: list[str] | None, listing: tuple, lang: str):
         if not files:
             gr.Warning(TEXTS[lang]["pick_first"])
             return gr.skip(), gr.skip(), gr.skip(), gr.skip()
@@ -250,20 +247,20 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                 current = current.to(model.device)
             library["data"] = (current, current_chunks)
             messages.append(f"- {escape_markdown(Path(file).name)}: {TEXTS[lang][state].format(detail)}")
-        return "\n".join(messages), version + 1, library_update(lang), None
+        return "\n".join(messages), (listing[0] + 1, None), library_update(lang), None
 
     def run_search(query: str, lang: str):
         embeddings, chunks = library["data"]
         if not query.strip() or not chunks:
             gr.Warning(TEXTS[lang]["add_first" if not chunks else "ask_first"])
-            return (gr.skip(),) * 8  # eski sonuçlar ekranda kalır
+            return (gr.skip(),) * 9  # eski sonuçlar ekranda kalır
         results = search(query.strip(), model, embeddings, chunks, k=DISPLAY_POOL)
         found = unique(visible(results))
         miss = None if found else results[0][0]  # hiç sonuç kalmadıysa en iyi ham skor
         # özet yalnızca güvenilir sonuçta: düşük skorda cümle seçmek yanıltıcı olur
         units = extract_answer(query.strip(), found, chunks, pdf_dir) if found and not is_low_confidence(found) else None
         return (result_list(found, 0, lang), found, *open_result(0, found, lang),
-                notice(found, lang, miss), miss, summary_text(units, lang), units)
+                notice(found, lang, miss), miss, summary_text(units, lang), units, gr.update(visible=bool(found)))
 
     def summary_text(units: list | None, lang: str) -> str:
         if units is None:
@@ -284,7 +281,8 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
         t = TEXTS[lang]
         if not found:
             return gr.Radio(choices=[], value=None, label=t["results"])
-        choices = [(result_label(i + 1, score, c, lang), i) for i, (score, c) in enumerate(found)]
+        choices = [(describe(i + 1, score, c, t["score"], t["page"], digits=2), i)
+                   for i, (score, c) in enumerate(found)]
         return gr.Radio(choices=choices, value=selected, label=t["results"])
 
     def open_result(i: int, found: list, lang: str):
@@ -313,19 +311,19 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
         found = gr.State([])  # her kullanıcının kendi son sonuçları: (skor, parça)
         miss = gr.State(None)  # son aramada eşik altında kalan en iyi skor; sonuç gösterildiyse None
         answer = gr.State(None)  # son aramanın özet cümleleri [(cümle, pdf, sayfa)]; özet çıkarılmadıysa None
-        pending = gr.State(None)
         with gr.Row(equal_height=True):
             title = gr.Markdown(f"# {t['title']}", elem_id="title")
             language = gr.Radio([("TR", "tr"), ("EN", "en")], value="tr", show_label=False,
                                 container=False, elem_id="language", scale=0, min_width=160)
-        version = gr.State(0)  # kütüphane değişince PDF listesi yeniden çizilir
+        listing = gr.State((0, None))  # kütüphane değişince PDF listesi yeniden çizilir
         # sayfanın önünde açılan pencere; konumu CSS veriyor
         with gr.Column(visible=False, elem_id="library-overlay") as overlay, gr.Column(elem_id="library-dialog"):
             close_button = gr.Button(t["close"], size="sm", elem_id="library-close")
             library_status = gr.Markdown()
 
-            @gr.render(inputs=[version, language, pending])
-            def show_library(_version: int, lang: str, waiting: str | None):
+            @gr.render(inputs=[listing, language])
+            def show_library(state: tuple, lang: str):
+                waiting = state[1]
                 names = pdf_names(library["data"][1])
                 if not names:
                     gr.Markdown(TEXTS[lang]["empty"])
@@ -335,18 +333,17 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                         if name != waiting:
                             ask = gr.Button(TEXTS[lang]["remove"], size="sm", scale=0, min_width=110,
                                             elem_classes="remove-pdf", key=f"delete-{lang}-{name}")
-                            ask.click(partial(ask_remove, name), language, [pending, library_status],
+                            ask.click(partial(ask_remove, name), [listing, language], [listing, library_status],
                                       key=f"ask-{name}")
                             continue
                         delete = gr.Button(TEXTS[lang]["confirm_remove"], variant="stop", size="sm", scale=0,
                                            min_width=110, elem_classes=["remove-pdf", "confirm-remove"],
                                            key=f"confirm-{lang}-{name}")
                     # ekleme ile aynı kuyruk: kütüphaneyi aynı anda iki işlem değiştiremez
-                    delete.click(partial(remove, name), [version, language],
-                                 [version, library_button, library_status, results, found, text, pages,
-                                  warning, miss, summary, answer, pending],
-                                 concurrency_id="library", key=f"remove-{name}"
-                                 ).then(show_area, found, result_area)
+                    delete.click(partial(remove, name), [listing, language],
+                                 [listing, library_button, library_status, results, found, text, pages,
+                                  warning, miss, summary, answer, result_area],
+                                 concurrency_id="library", key=f"remove-{name}")
 
         with gr.Row():
             with gr.Column(scale=0, min_width=280, elem_id="shelf"):
@@ -362,10 +359,11 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                     button = gr.Button(t["search"], variant="primary", scale=0, min_width=120,
                                        elem_id="search-button")
         library_button.click(lambda: gr.update(visible=True), None, overlay)
-        close_button.click(lambda: (gr.update(visible=False), "", None), None, [overlay, library_status, pending])
+        close_button.click(lambda state: (gr.update(visible=False), "", (state[0], None)), listing,
+                           [overlay, library_status, listing])
         # shortcut: tüm kullanıcılar tek kütüphaneyi paylaşır;
         # uygulama başkalarına sunulacaksa kullanıcı başına ayrı index gerekir
-        add_button.click(upload, [files, version, language], [status, version, library_button, files],
+        add_button.click(upload, [files, listing, language], [status, listing, library_button, files],
                          concurrency_id="library")
         ui.load(lambda: library_update("tr"), None, library_button)  # yenilemede güncel sayı
         warning = gr.Markdown()  # düşük skor uyarısı
@@ -379,7 +377,7 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                 pages = gr.Gallery(label=t["page_image"], columns=1, height=800, object_fit="contain")
 
         gr.on([button.click, query.submit], run_search, [query, language],
-              [results, found, text, pages, warning, miss, summary, answer]).then(show_area, found, result_area)
+              [results, found, text, pages, warning, miss, summary, answer, result_area])
         # .input yalnızca kullanıcı tıklayınca tetiklenir; arama sonrası çift çizim olmaz
         results.input(open_result, [results, found, language], [text, pages])
         language.input(change_language, [language, found, results, miss, answer],

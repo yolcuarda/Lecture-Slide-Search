@@ -97,6 +97,8 @@ Tests do not load the real models:
 Get-ChildItem test_*.py | ForEach-Object { .\.venv\Scripts\python.exe $_.Name }
 ```
 
+`test_ui.py` drives the PDF removal dialog in a headless browser; it needs Node 22+ and Edge or Chrome, and is skipped without them.
+
 ## Known limitations
 
 - No OCR: text that is scanned or embedded in images (figure slides) is not searchable.

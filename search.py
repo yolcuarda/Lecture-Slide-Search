@@ -180,10 +180,11 @@ def search(query: str, model, embeddings: torch.Tensor, chunks: list[dict],
     return (reranked + [(0.0, c) for _, c in rest])[:k]
 
 
-def describe(rank: int, score: float, c: dict, score_word: str = "skor", page_word: str = "sayfa") -> str:
+def describe(rank: int, score: float, c: dict, score_word: str = "skor", page_word: str = "sayfa",
+             digits: int = 3) -> str:
     first, last = c["first_page"], c["last_page"]
     pages = str(first) if first == last else f"{first}-{last}"
-    return f"{rank}. {score_word} {score:.3f} | {c['pdf']} | {page_word} {pages}"
+    return f"{rank}. {c['pdf']}, {page_word} {pages} ({score_word} {score:.{digits}f})"
 
 
 def show(query: str, results: list[tuple[float, dict]], chunks: list[dict]) -> None:
