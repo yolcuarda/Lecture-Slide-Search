@@ -50,9 +50,15 @@ def build_theme() -> gr.themes.Base:
 
 
 CSS = """
+button:focus-visible, textarea:focus-visible, input[type=text]:focus-visible, label:has(input:focus-visible) {
+  outline: 2px solid var(--input-border-color-focus) !important; outline-offset: -2px; }
 #shelf button.secondary { border: 1px solid var(--border-color-primary); }
 @media (min-width: 769px) { #shelf { max-width: 280px; } }
-#language .wrap { justify-content: flex-end; }  /* dil seçeneği sağ üstte */
+#language .wrap { justify-content: flex-end; padding: 1px; }  /* dil seçeneği sağ üstte */
+@media (max-width: 768px) {
+  #shelf, #search-button { flex-grow: 1 !important; width: 100%; }
+  #language .wrap { justify-content: flex-start; }
+}
 #library-overlay { position: fixed; inset: 0; z-index: 1000; padding: 24px;
   background: rgba(0, 0, 0, .65); align-items: center; justify-content: center; }
 #library-dialog { flex-grow: 0 !important; height: fit-content; width: min(640px, 100%);
@@ -76,6 +82,13 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   items[(next + items.length) % items.length]?.focus();
 });
+document.addEventListener("click", (e) => {
+  const confirm = e.target.closest("button.confirm-remove");
+  if (confirm && !(performance.now() - confirm.dataset.shown > 700)) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
 let dialogOpen = false;
 new MutationObserver(() => {
   const lang = document.querySelector("#language input:checked")?.value;
@@ -91,8 +104,8 @@ new MutationObserver(() => {
       button.setAttribute("aria-label", `${button.textContent.trim()}: ${name}`);
     });
     const confirm = dialog.querySelector(".confirm-remove");
-    if (confirm && !confirm.dataset.focused) {
-      confirm.dataset.focused = "true";
+    if (confirm && !confirm.dataset.shown) {
+      confirm.dataset.shown = performance.now();
       confirm.focus();
     } else if (!dialog.contains(document.activeElement)) {
       dialog.querySelector("#library-close")?.focus();
@@ -151,6 +164,11 @@ TEXTS = {
         "no_results": "**No relevant result found in the slides.** Try the terms used on the slides.",
     },
 }
+
+def escape_markdown(text: str) -> str:
+    escaped = re.sub(r"([\\`*_{}\[\]<>#+|~])", r"\\\1", text)
+    return re.sub(r"^(\d*)([.)-])", r"\1\\\2", escaped)
+
 
 def pdf_path(chunk: dict, pdf_dir, lang: str = "tr"):
     path = pdf_dir / chunk["pdf"]
@@ -211,13 +229,13 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
             raise gr.Error(TEXTS[lang]["remove_failed"].format(name, type(error).__name__))
         library["data"] = (current, current_chunks)
         message = TEXTS[lang]["removed" if moved else "removed_no_file"].format(
-            name, moved.name if moved else "")
+            escape_markdown(name), escape_markdown(moved.name) if moved else "")
         # ekrandaki sonuçlar kaldırılan PDF'e işaret edebilir, temizlenir
         return (version + 1, library_update(lang), message,
                 gr.Radio(choices=[], value=None), [], "", gr.update(value=None), "", None, "", None, None)
 
     def ask_remove(name: str, lang: str):
-        return name, TEXTS[lang]["confirm_hint"].format(name)
+        return name, TEXTS[lang]["confirm_hint"].format(escape_markdown(name))
 
     def upload(files: list[str] | None, version: int, lang: str):
         if not files:
@@ -231,7 +249,7 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
             if current is not None:
                 current = current.to(model.device)
             library["data"] = (current, current_chunks)
-            messages.append(f"- {Path(file).name}: {TEXTS[lang][state].format(detail)}")
+            messages.append(f"- {escape_markdown(Path(file).name)}: {TEXTS[lang][state].format(detail)}")
         return "\n".join(messages), version + 1, library_update(lang), None
 
     def run_search(query: str, lang: str):
@@ -253,10 +271,8 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
         t = TEXTS[lang]
         if not units:
             return t["no_sentence"]
-        escape = lambda text: re.sub(r"([\\`*_{}\[\]<>#+|~])", r"\\\1", text)  # PDF metni Markdown olarak yorumlanmasın
-        # "1. Problemi yok say" gibi numarayla başlayan cümle "- 1." olarak iç içe numaralı liste olmasın
-        unnumber = lambda text: re.sub(r"^(\d+)([.)])", r"\1\\\2", text)
-        lines = [f"- {unnumber(escape(text))} *({escape(pdf)}, {t['page']} {page})*" for text, pdf, page in units]
+        lines = [f"- {escape_markdown(text)} *({escape_markdown(pdf)}, {t['page']} {page})*"
+                 for text, pdf, page in units]
         return t["summary_title"] + "\n\n" + "\n".join(lines)
 
     def notice(found: list, lang: str, miss: float | None) -> str:
@@ -343,7 +359,8 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
                 with gr.Row(equal_height=True):
                     query = gr.Textbox(label=t["question"], placeholder=t["placeholder"], show_label=False,
                                        container=False, scale=5, min_width=240)
-                    button = gr.Button(t["search"], variant="primary", scale=0, min_width=120)
+                    button = gr.Button(t["search"], variant="primary", scale=0, min_width=120,
+                                       elem_id="search-button")
         library_button.click(lambda: gr.update(visible=True), None, overlay)
         close_button.click(lambda: (gr.update(visible=False), "", None), None, [overlay, library_status, pending])
         # shortcut: tüm kullanıcılar tek kütüphaneyi paylaşır;
