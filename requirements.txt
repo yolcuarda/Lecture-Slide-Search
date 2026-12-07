@@ -1,4 +1,4 @@
 torch
 sentence-transformers
 pymupdf
-gradio
+gradio>=6.32,<7
