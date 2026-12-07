@@ -10,6 +10,11 @@ const [browser, url, pdfDir, profile] = process.argv.slice(2);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const child = spawn(browser, ["--headless=new", "--remote-debugging-port=0", "--no-first-run",
   `--user-data-dir=${profile}`, "about:blank"]);
+setTimeout(() => {
+  child.kill();
+  console.log("failed: browser test took too long");
+  process.exit(1);
+}, 150000).unref();
 
 async function debugPort() {
   for (let i = 0; i < 100; i++) {
@@ -40,7 +45,7 @@ async function openTab(port) {
     socket.send(JSON.stringify({ id, method, params }));
   });
   tab.run = async (expression) =>
-    (await tab.send("Runtime.evaluate", { expression, returnByValue: true })).result.value;
+    (await tab.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
   tab.until = async (label, expression) => {
     for (let i = 0; i < 100; i++) {
       if (await tab.run(expression)) return;
@@ -61,6 +66,18 @@ const shown = (selector) => `!!document.querySelector(${JSON.stringify(selector)
 const removeButton = (name) => `[...document.querySelectorAll("#library-dialog button.remove-pdf")]
   .find((button) => button.closest(".row").querySelector(".pdf-name").textContent.trim() === ${JSON.stringify(name)})`;
 const escape = `document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`;
+
+const askAndConfirmAtOnce = (name) => `new Promise((resolve) => {
+  let tries = 0;
+  const timer = setInterval(() => {
+    const button = ${removeButton(name)};
+    if (!button?.dataset.shown && ++tries < 500) return;
+    clearInterval(timer);
+    button?.click();
+    resolve(!!button?.dataset.shown);
+  }, 10);
+  ${removeButton(name)}.click();
+})`;
 
 function check(condition, label) {
   if (!condition) throw new Error(`failed: ${label}`);
@@ -101,8 +118,8 @@ try {
 
   await openLibrary(first);
   await sleep(500);
-  await ask(first, "a.pdf");
-  await confirm(first, "a.pdf");
+  await first.send("Page.bringToFront");
+  check(await first.run(askAndConfirmAtOnce("a.pdf")), "confirm button appears");
   await sleep(1200);
   check(existsSync(`${pdfDir}/a.pdf`), "instant confirm click is ignored");
   await confirm(first, "a.pdf");

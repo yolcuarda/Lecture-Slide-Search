@@ -1,4 +1,3 @@
-import os
 import shutil
 import socket
 import subprocess
@@ -6,8 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-BROWSERS = [os.environ.get("BROWSER"),
-            "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+BROWSERS = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
             "C:/Program Files/Google/Chrome/Application/chrome.exe",
             shutil.which("chromium"), shutil.which("google-chrome")]
 NAMES = ["a.pdf", "b.pdf", "c.pdf"]
