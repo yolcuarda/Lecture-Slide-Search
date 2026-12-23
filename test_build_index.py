@@ -68,6 +68,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert remove("a.pdf", e3, c3)[2].name == "a (2).pdf"  # eski kopyanın üzerine yazılmaz
     assert remove("b.pdf", e2, c2)[:2] == (None, []) and not index.exists()  # son PDF
 
+    e, c, _ = add(tmp / "in" / "a.pdf", None, [])
+    e, c, _ = add(tmp / "in" / "b.pdf", e, c)
+    (library / "a.pdf").unlink()
+    e, c, msg = add(make_pdf(tmp / "again" / "a.pdf", "yeni metin"), e, c)
+    assert msg[0] == "added" and (library / "a.pdf").exists()
+    assert [x["pdf"] for x in c] == ["b.pdf", "a.pdf"] and len(e) == 2 and "yeni metin" in c[1]["text"]
+
 
 noisy = "Bölüm 03 – Taşıma Katmanı \nSlayt – 69  \n \n\nAçık  sonuç Slayt 49 Introduction: 1-31  son"
 assert clean_text(noisy) == "Açık ⇒ sonuç son"  # madde ve slayt işareti gider, ⇒ kalır, bilinmeyen kod silinir

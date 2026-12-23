@@ -26,6 +26,12 @@ assert search.restore_turkish("Kilitlenmeler nasil cozulur?", vocab) == "Kilitle
 assert search.restore_turkish("TCP ile ag", vocab) == "TCP ile ağ"  # slaytlardaki yazım gelir, bilinmeyen kelime ("ile") kalır
 assert search.restore_turkish("What is a process?", vocab) == "What is a process?"  # İngilizce soruda "is" -> "iş" olmaz
 assert search.restore_turkish("nasıl çözülür", vocab) == "nasıl çözülür"  # zaten Türkçe karakterli: dokunulmaz
+vocab = [{"text": "işlem iş parçacığı şu an çalışan DNS'in görevi IP FIFO Internet TCP"}]
+for typed, expected in [("Islem nedir?", "işlem nedir?"), ("Is parcacigi nedir?", "iş parçacığı nedir?"),
+                        ("Su an calisan islem", "şu an çalışan işlem"), ("DNS'in gorevi", "DNS'in görevi"),
+                        ("ip fifo internet", "ip fifo internet"), ("IP adresi", "IP adresi"),
+                        ("Is TCP reliable?", "Is TCP reliable?"), ("What is islem?", "What is islem?")]:
+    assert search.restore_turkish(typed, vocab) == expected, typed
 texts = [{"text": "semafor kilit"}, {"text": "ağ paket"}]
 sc = bm25_scores("Semaforlar nedir?", texts)  # "semaforlar" -> "semaf", parçadaki "semafor" ile eşleşir
 assert sc[0] > 0 and sc[1] == 0

@@ -10,8 +10,6 @@ from search import get_reranker, restore_turkish
 
 SUMMARY_SOURCES = 3  # ilk kaç sonuçtan cümle aranır
 SUMMARY_SENTENCES = 3  # en fazla kaç cümle gösterilir
-# Reranker logit'i; bunun altındaki cümle gösterilmez. Ölçüm (75 cevaplı, 32 cevapsız soru): 0'da cevaplı soruların
-# %60'ında özet çıkıyor, ilk cümlenin sayfası %78 doğru; cevapsız sorularda 1/32. shortcut: aynı sorularla seçildi.
 MIN_SENTENCE_SCORE = 0.0
 BULLET_MARKS = "•◦▸"
 MIN_SENTENCE_CHARS = 40

@@ -29,7 +29,7 @@ Share of questions where the correct page is in the top 5 results (Hit@5), 95% c
 | hard (far from slide wording) | 19 | 0.53 [0.32–0.73] | 0.68 [0.46–0.85] | 0.59 [0.38–0.78] |
 | **Independent test (holdout)** | 45 | 0.73 [0.59–0.84] | 0.93 [0.82–0.98] | 0.83 [0.74–0.91] |
 
-The holdout consists of questions collected from classmates that were never used for tuning; it was measured once and nothing was changed afterwards. The difference from the tuning set is within the confidence intervals.
+The holdout consists of questions collected from classmates that were never used for tuning; it was measured once, and no setting or ranking step was changed because of it. Later commits changed how results are displayed and summarized, and fixed the handling of Turkish typed without Turkish characters; that fix does not alter the text of any holdout question. The difference from the tuning set is within the confidence intervals.
 
 **Limitations:** the sets are small; the holdout answers are 2-3 pages per question, so hit rates may be optimistic; I labeled 40 of the 45 holdout questions myself without seeing the pages the coding assistant had found (20+20, two rounds), while the reference pages were originally found by the assistant from the slide text. Page numbers differed by one page in many questions, so I do not report a numeric agreement rate. Metric definitions, method and all numbers: [DESIGN.md](DESIGN.md#ölçüm) (Turkish).
 
@@ -78,7 +78,7 @@ Search from the command line:
 .\.venv\Scripts\python.exe search.py "Semafor nedir?"
 ```
 
-You can add your own questions to `eval_own.txt` as `Question | PDF name: pages` and measure them with `.\.venv\Scripts\python.exe evaluate.py`.
+You can add your own questions to `eval_own.txt` as `Question | PDF name: pages` and measure them with `.\.venv\Scripts\python.exe evaluate.py`. The holdout set is only measured with `evaluate.py --holdout`, so it is not seen while tuning.
 
 ## How it works
 

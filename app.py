@@ -126,7 +126,7 @@ TEXTS = {
         "add_pdf": "PDF ekle", "files": "PDF dosyaları", "add_button": "Ekle ve indeksle",
         "library": "Aranan PDF'ler", "empty": "Henüz PDF yok. Aramaya başlamak için PDF ekle.",
         "pick_first": "Önce PDF seç.", "add_first": "Önce PDF ekle.", "ask_first": "Önce bir soru yaz.",
-        "missing": "{} pdfs/ klasöründe yok; build_index.py'yi tekrar çalıştır.",
+        "missing": "{} pdfs/ klasöründe yok, sayfa gösterilemiyor. Dosyayı tekrar ekle.",
         "added": "eklendi ({} parça).", "exists": "zaten ekli.",
         "name_conflict": "aynı adlı farklı bir dosya var, adını değiştirip tekrar ekle.",
         "unreadable": "okunamadı ({}).",
@@ -149,7 +149,7 @@ TEXTS = {
         "add_pdf": "Add PDF", "files": "PDF files", "add_button": "Add and index",
         "library": "Searched PDFs", "empty": "No PDFs yet. Add a PDF to start searching.",
         "pick_first": "Choose a PDF first.", "add_first": "Add a PDF first.", "ask_first": "Type a question first.",
-        "missing": "{} is not in the pdfs/ folder; run build_index.py again.",
+        "missing": "{} is not in the pdfs/ folder, so the page cannot be shown. Add the file again.",
         "added": "added ({} chunks).", "exists": "already added.",
         "name_conflict": "a different file with the same name exists; rename it and try again.",
         "unreadable": "could not be read ({}).",
@@ -173,13 +173,6 @@ def escape_markdown(text: str) -> str:
     return re.sub(r"^(\d*)([.)-])", r"\1\\\2", escaped)
 
 
-def pdf_path(chunk: dict, pdf_dir, lang: str = "tr"):
-    path = pdf_dir / chunk["pdf"]
-    if not path.exists():
-        raise gr.Error(TEXTS[lang]["missing"].format(chunk["pdf"]))
-    return path
-
-
 def page_numbers(chunk: dict) -> range:
     return range(chunk["first_page"], chunk["last_page"] + 1)
 
@@ -187,13 +180,13 @@ def page_numbers(chunk: dict) -> range:
 def render_pages(chunk: dict, pdf_dir=PDF_DIR, lang: str = "tr") -> list:
     """Parçanın kapsadığı sayfaları (görsel, altyazı) listesi olarak döndürür."""
     word = TEXTS[lang]["page"]
-    with pymupdf.open(pdf_path(chunk, pdf_dir, lang)) as doc:
+    with pymupdf.open(pdf_dir / chunk["pdf"]) as doc:
         return [(doc[n - 1].get_pixmap(dpi=DPI).pil_image(), f"{word} {n}") for n in page_numbers(chunk)]
 
 
 def read_text(chunk: dict, pdf_dir=PDF_DIR, lang: str = "tr") -> str:
     word = TEXTS[lang]["page"]
-    with pymupdf.open(pdf_path(chunk, pdf_dir, lang)) as doc:
+    with pymupdf.open(pdf_dir / chunk["pdf"]) as doc:
         return "\n\n".join(f"— {word} {n} —\n{format_page_text(doc[n - 1].get_text())}"
                            for n in page_numbers(chunk))
 
@@ -289,6 +282,9 @@ def build_ui(model, embeddings, chunks, model_name: str = MODEL_NAME,
         if not found:
             return "", None
         chunk = found[i][1]
+        if not (pdf_dir / chunk["pdf"]).exists():
+            gr.Warning(TEXTS[lang]["missing"].format(chunk["pdf"]))
+            return chunk["text"], None
         return read_text(chunk, pdf_dir, lang), render_pages(chunk, pdf_dir, lang)
 
     def change_language(lang: str, found: list, selected: int | None, miss: float | None, units: list | None):

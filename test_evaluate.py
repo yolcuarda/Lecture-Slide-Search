@@ -1,6 +1,6 @@
 from calibrate import is_english
-from evaluate import (bootstrap_ci, first_hit_rank, is_hit, parse_own, parse_pages, per_question, summarize,
-                      wilson_ci)
+from evaluate import (bootstrap_ci, first_hit_rank, is_hit, parse_own, parse_pages, per_question, read_cases,
+                      summarize, wilson_ci)
 
 low, high = wilson_ci(5, 10)
 assert abs(low - 0.2366) < 1e-3 and abs(high - 0.7634) < 1e-3  # bilinen değer: 5/10 için Wilson aralığı
@@ -58,4 +58,7 @@ assert first_hit_rank(results[:1], answers) is None
 m = summarize([1, 2, 10, None])
 assert m["hit@1"] == 0.25 and m["hit@5"] == 0.5
 assert abs(m["mrr"] - (1 + 0.5 + 0.1) / 4) < 1e-9
+
+assert {c["group"] for c in read_cases(holdout=False)} == {"temel", "zor", "en", "benim"}
+assert sum(c["group"] == "holdout" for c in read_cases(holdout=True)) == 45
 print("OK")

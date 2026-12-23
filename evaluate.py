@@ -1,4 +1,4 @@
-"""eval_set.json ve eval_own.txt sorularıyla aramayı ölçer: python evaluate.py"""
+"""eval_set.json ve eval_own.txt sorularıyla aramayı ölçer: python evaluate.py [--holdout]"""
 import json
 import math
 import random
@@ -84,9 +84,7 @@ def bootstrap_ci(values: list[float], n_boot: int = 2000, seed: int = 0, level: 
     return means[int(tail * n_boot)], means[int((1 - tail) * n_boot) - 1]
 
 
-def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")  # hata mesajlarındaki Türkçe karakterler bozulmasın
+def read_cases(holdout: bool) -> list[dict]:
     # grup: temel (ilk set), zor (sonradan yazılan zor sorular), benim (eval_own.txt)
     cases = [{"group": "temel", **c} for c in json.loads(EVAL_PATH.read_text(encoding="utf-8"))]
     if OWN_PATH.exists():
@@ -94,13 +92,20 @@ def main() -> None:
             cases += [{**c, "group": "benim"} for c in parse_own(OWN_PATH.read_text(encoding="utf-8"))]
         except ValueError as error:
             sys.exit(str(error))
-    if HOLDOUT_PATH.exists():
+    if holdout:
         # "# --- CEVAPSIZ" satırından sonrası cevapsız sorulardır, burada ölçülmez
         answered = HOLDOUT_PATH.read_text(encoding="utf-8").split("# --- CEVAPSIZ")[0]
         try:
             cases += [{**c, "group": "holdout"} for c in parse_own(answered)]
         except ValueError as error:
             sys.exit(str(error))
+    return cases
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")  # hata mesajlarındaki Türkçe karakterler bozulmasın
+    cases = read_cases(holdout="--holdout" in sys.argv[1:])
     model, embeddings, chunks = load()
 
     # yanlış yazılmış PDF adı veya sayfa, sessizce "bulunamadı" sayılmasın

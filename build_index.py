@@ -112,7 +112,7 @@ def add_pdf(src: Path, model, model_name: str, embeddings, chunks: list[dict],
 
     if dest.exists() and dest.read_bytes() != src.read_bytes():
         return unchanged("name_conflict")
-    if any(c["pdf"] == name for c in chunks):
+    if dest.exists() and any(c["pdf"] == name for c in chunks):
         return unchanged("exists")
     try:
         new_chunks = chunk_pages(read_pages(src), name)
@@ -122,9 +122,10 @@ def add_pdf(src: Path, model, model_name: str, embeddings, chunks: list[dict],
         return unchanged("no_text")
 
     new_chunks, new_embeddings = embed_chunks(new_chunks, model)
-    if embeddings is not None:
-        new_embeddings = torch.cat([embeddings.cpu(), new_embeddings])
-    all_chunks = chunks + new_chunks
+    keep = [i for i, c in enumerate(chunks) if c["pdf"] != name]
+    if keep:
+        new_embeddings = torch.cat([embeddings[keep].cpu(), new_embeddings])
+    all_chunks = [chunks[i] for i in keep] + new_chunks
     pdf_dir.mkdir(exist_ok=True)
     if not dest.exists():
         shutil.copyfile(src, dest)
